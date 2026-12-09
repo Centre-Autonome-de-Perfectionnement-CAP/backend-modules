@@ -22,8 +22,9 @@ Route::prefix('api/devoirs')->middleware(['api', 'auth:sanctum'])->group(functio
     Route::get('mes-classes', [DevoirController::class, 'mesClasses']);
 
     // ── CRUD devoir (tâche 01) ────────────────────────────────────────────
-    Route::get('/',      [DevoirController::class, 'index']);
-    Route::post('/',     [DevoirController::class, 'store'])->middleware('throttle:devoirs-write');
+    Route::get('/',        [DevoirController::class, 'index']);
+    Route::post('/',       [DevoirController::class, 'store'])->middleware('throttle:devoirs-write');
+    Route::post('/draft',  [DevoirController::class, 'storeDraft'])->middleware('throttle:devoirs-write');
     Route::get('/{id}',  [DevoirController::class, 'show'])->whereNumber('id');
     Route::match(['put', 'patch'], '/{id}', [DevoirController::class, 'update'])->whereNumber('id');
     Route::post('/{id}/soumettre', [DevoirController::class, 'soumettre'])->whereNumber('id')->middleware('throttle:devoirs-write');

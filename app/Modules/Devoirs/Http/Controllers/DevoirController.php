@@ -3,6 +3,7 @@
 namespace App\Modules\Devoirs\Http\Controllers;
 
 use App\Modules\Devoirs\Http\Requests\CreateDevoirRequest;
+use App\Modules\Devoirs\Http\Requests\CreateDraftDevoirRequest;
 use App\Modules\Devoirs\Http\Requests\UpdateDevoirRequest;
 use App\Modules\Devoirs\Http\Resources\DevoirResource;
 use App\Modules\Devoirs\Services\DevoirService;
@@ -84,6 +85,15 @@ class DevoirController extends Controller
     public function store(CreateDevoirRequest $request): JsonResponse
     {
         $user = $request->user();
+        $devoir = $this->devoirs->creerBrouillon($user, $this->roleActif($request), $request->validated());
+
+        return (new DevoirResource($devoir))->response()->setStatusCode(201);
+    }
+
+    /** Crée un brouillon minimal depuis le wizard (étape 0 : intitulé + type uniquement). */
+    public function storeDraft(CreateDraftDevoirRequest $request): JsonResponse
+    {
+        $user   = $request->user();
         $devoir = $this->devoirs->creerBrouillon($user, $this->roleActif($request), $request->validated());
 
         return (new DevoirResource($devoir))->response()->setStatusCode(201);

@@ -21,7 +21,10 @@ class RestrictSupervisorScope
     {
         if ($request->bearerToken() && $request->is('api/*') && !$request->is(...self::ALLOWED)) {
             $user = Auth::guard('sanctum')->user();
-            if ($user && StageAccess::isSupervisor($user)) {
+            // Guard : StageAccess::isSupervisor n'accepte que User.
+            // Si l'utilisateur est un Professor ou PersonalInformation, il ne peut
+            // pas être superviseur — on passe directement sans appeler isSupervisor.
+            if ($user && $user instanceof \App\Models\User && StageAccess::isSupervisor($user)) {
                 return response()->json([
                     'success' => false,
                     'message' => 'Non autorisé',

@@ -58,7 +58,9 @@ class DevoirService
                 'session_commune'   => (bool) ($donnees['session_commune'] ?? false),
             ]);
 
-            $this->synchroniserClasses($devoir, $donnees['classes'] ?? []);
+            if (!empty($donnees['classes'])) {
+                $this->synchroniserClasses($devoir, $donnees['classes']);
+            }
 
             AuditLog::ecrire($auteur, $role, 'creer', 'devoir', $devoir->id);
 
