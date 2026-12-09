@@ -22,4 +22,5 @@ return [
     App\Modules\LegacyStudent\Providers\LegacyStudentServiceProvider::class,
     App\Modules\Stages\Providers\StagesServiceProvider::class,
     App\Modules\Bibliotheque\Providers\BibliothequeServiceProvider::class,
+    App\Modules\Devoirs\Providers\DevoirsServiceProvider::class,
 ];
