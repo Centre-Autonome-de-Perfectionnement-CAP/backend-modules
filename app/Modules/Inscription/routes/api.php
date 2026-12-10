@@ -34,6 +34,8 @@ Route::prefix('inscription')->group(function () {
             Route::patch('/{pendingStudent}/pieces/rename', [PendingStudentController::class, 'renamePiece']);
             Route::patch('/{pendingStudent}/transfer-wave', [PendingStudentController::class, 'transferWave']);
             Route::post('/{pendingStudent}/renvoyer-fiche', [PendingStudentController::class, 'resendConfirmation'])->middleware('throttle:20,1');
+            Route::patch('/{pendingStudent}/authorize-complement', [PendingStudentController::class, 'authorizeComplement']);
+            Route::patch('/{pendingStudent}/revoke-complement', [PendingStudentController::class, 'revokeComplement']);
         });
         Route::post('/', [PendingStudentController::class, 'store']);
         Route::post('/{pendingStudent}/documents', [PendingStudentController::class, 'submitDocuments']);

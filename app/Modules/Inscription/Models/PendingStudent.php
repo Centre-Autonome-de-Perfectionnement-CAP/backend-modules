@@ -45,6 +45,7 @@ class PendingStudent extends Model
         'mail_cuca_count',
         'mail_cuo_sent',
         'mail_cuo_count',
+        'complement_authorized',
     ];
 
     protected $casts = [
@@ -59,6 +60,7 @@ class PendingStudent extends Model
         'mail_cuo_sent' => 'boolean',
         'mail_cuca_count' => 'integer',
         'mail_cuo_count' => 'integer',
+        'complement_authorized' => 'boolean',
     ];
 
      public function studentGroups() {

@@ -44,6 +44,7 @@ class PendingStudentController extends Controller
         $this->middleware('auth:sanctum');
         $this->restrictToRoles(self::ALLOWED_ROLES, only: [
             'destroy', 'updateStatus', 'updateLevel', 'resendConfirmation',
+            'authorizeComplement', 'revokeComplement',
         ]);
     }
 
@@ -527,5 +528,35 @@ class PendingStudentController extends Controller
         $submission->resendConfirmation($pendingStudent);
 
         return $this->successResponse(null, 'Fiche de confirmation renvoyée par email et WhatsApp à ' . trim(($pendingStudent->personalInformation?->first_names ?? '') . ' ' . ($pendingStudent->personalInformation?->last_name ?? '')) . '.');
+    }
+
+    /**
+     * Autoriser un candidat à compléter son dossier hors période de soumission.
+     * L'autorisation est à usage unique : elle est consommée dès que le candidat
+     * soumet avec succès son complément.
+     */
+    public function authorizeComplement(PendingStudent $pendingStudent): JsonResponse
+    {
+        $pendingStudent->update(['complement_authorized' => true]);
+
+        $nom = trim(($pendingStudent->personalInformation?->first_names ?? '') . ' ' . ($pendingStudent->personalInformation?->last_name ?? ''));
+
+        return $this->successResponse(
+            new PendingStudentResource($pendingStudent),
+            "Autorisation accordée : {$nom} peut maintenant compléter son dossier (code : {$pendingStudent->tracking_code})."
+        );
+    }
+
+    /**
+     * Révoquer l'autorisation de compléter un dossier avant qu'elle soit utilisée.
+     */
+    public function revokeComplement(PendingStudent $pendingStudent): JsonResponse
+    {
+        $pendingStudent->update(['complement_authorized' => false]);
+
+        return $this->successResponse(
+            new PendingStudentResource($pendingStudent),
+            "Autorisation révoquée pour le dossier {$pendingStudent->tracking_code}."
+        );
     }
 }
