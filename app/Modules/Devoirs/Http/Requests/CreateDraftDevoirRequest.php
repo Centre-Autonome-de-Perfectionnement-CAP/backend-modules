@@ -19,9 +19,10 @@ class CreateDraftDevoirRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'intitule' => ['required', 'string', 'max:200'],
-            'type'     => ['required', 'in:surveille,non_surveille'],
-            'nature'   => ['nullable', 'in:devoir,composition,controle_continu,travail'],
+            'intitule'      => ['required', 'string', 'max:200'],
+            'type'          => ['required', 'in:surveille,non_surveille'],
+            'nature'        => ['nullable', 'in:devoir,composition,controle_continu,travail'],
+            'enseignant_id' => ['nullable', 'integer'],
         ];
     }
 

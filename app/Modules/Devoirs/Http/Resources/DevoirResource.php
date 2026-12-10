@@ -25,9 +25,17 @@ class DevoirResource extends JsonResource
             'motif_refus'       => $this->motif_refus,
             'session_commune'   => $this->session_commune,
 
-            // Snapshots figés (INT-03) — lisibles même si le module source est indisponible
-            'matiere'           => ['id' => $this->matiere_id, 'libelle' => $this->matiere_libelle],
-            'enseignant'        => ['id' => $this->enseignant_id, 'nom' => $this->enseignant_nom],
+            // Snapshots figés à la validation (INT-03) — sinon lecture directe des sources
+            'matiere'           => [
+                'id' => $this->matiere_id,
+                'libelle' => $this->matiere_libelle
+                    ?? ($this->matiere_id ? optional(\App\Modules\Cours\Models\CourseElement::find($this->matiere_id))->name : null),
+            ],
+            'enseignant'        => [
+                'id' => $this->enseignant_id,
+                'nom' => $this->enseignant_nom
+                    ?? ($this->enseignant_id ? trim(optional(\App\Modules\RH\Models\Professor::find($this->enseignant_id))->first_name . ' ' . optional(\App\Modules\RH\Models\Professor::find($this->enseignant_id))->last_name) : null),
+            ],
             'salle'             => $this->whenLoaded('salles', fn () => $this->salles->map(fn ($s) => [
                 'id' => $s->room_id, 'date' => $s->date?->format('Y-m-d'),
                 'heure_debut' => substr((string) $s->heure_debut, 0, 5),

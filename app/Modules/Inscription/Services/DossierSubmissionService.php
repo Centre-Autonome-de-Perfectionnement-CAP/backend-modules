@@ -27,16 +27,16 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
-class DossierSubmissionService
-{
+class DossierSubmissionService{
+    
     public function __construct(
         private FileStorageService $fileStorageService,
         private PdfService $pdfService,
         private AcademicYearService $academicYearService
     ) {
+        
     }
-    public function submitDossier(Request $request, string $cycleName, array $validDiplomas, array $fileFields, bool $isPersonalInfoRequired = true): array
-    {
+    public function submitDossier(Request $request, string $cycleName, array $validDiplomas, array $fileFields, bool $isPersonalInfoRequired = true): array  {
         return DB::transaction(function () use ($request, $cycleName, $validDiplomas, $fileFields, $isPersonalInfoRequired) {
             $now = now();
             $today = $now->toDateString();
@@ -257,16 +257,22 @@ class DossierSubmissionService
         });
     }
 
-    public function submitComplementDossier(array $validated, string $trackingCode): array
-    {
+    public function submitComplementDossier(array $validated, string $trackingCode): array    {
         return DB::transaction(function () use ($validated, $trackingCode) {
             $now = now();
             $cleanCode = trim($trackingCode);
             $pendingStudent = PendingStudent::where(function ($q) use ($cleanCode) {
                 $q->where('tracking_code', $cleanCode)
-                  ->orWhereRaw('LOWER(tracking_code) = ?', [strtolower($cleanCode)])
-                  ->orWhereRaw('UPPER(tracking_code) = ?', [strtoupper($cleanCode)]);
-            })->firstOrFail();
+                ->orWhereRaw('LOWER(tracking_code) = ?', [strtolower($cleanCode)])
+                ->orWhereRaw('UPPER(tracking_code) = ?', [strtoupper($cleanCode)]);
+            })->first();
+
+            if (!$pendingStudent) {
+                throw new BusinessException(
+                    message: "Aucun dossier d'inscription ne correspond au code de suivi : {$cleanCode}. Vérifiez votre code et réessayez.",
+                    errorCode: 'PENDING_STUDENT_NOT_FOUND'
+                );
+            }
 
             $submissionPeriod = SubmissionPeriod::where('academic_year_id', $pendingStudent->academic_year_id)
                 ->where('department_id', $pendingStudent->department_id)
@@ -274,12 +280,7 @@ class DossierSubmissionService
                 ->where('end_date', '>=', $now)
                 ->first();
 
-            if (!$submissionPeriod) {
-                throw new BusinessException(
-                    message: 'Aucune période de soumission active pour le département sélectionné et cette année académique',
-                    errorCode: 'SUBMISSION_PERIOD_CLOSED'
-                );
-            }
+            
 
             $names = $validated['names'];
             $files = $validated['files'];
@@ -357,8 +358,7 @@ class DossierSubmissionService
         });
     }
 
-    public function validateIngenieurSpecialiteEligibility(string $studentIdNumber, int $departmentId): void
-    {
+    public function validateIngenieurSpecialiteEligibility(string $studentIdNumber, int $departmentId): void  {
         // Rechercher l'étudiant par son matricule
         $student = Student::where('student_id_number', $studentIdNumber)->first();
         if (!$student) {
@@ -393,8 +393,7 @@ class DossierSubmissionService
         }
     }
 
-    public function getDossierByTrackingCode(string $trackingCode): array
-    {
+    public function getDossierByTrackingCode(string $trackingCode): array    {
         $cleanCode = trim($trackingCode);
         $pendingStudent = PendingStudent::with([
             'personalInformation',
@@ -468,8 +467,7 @@ class DossierSubmissionService
      * Vérifie si un candidat a déjà un dossier en attente pour l'année académique,
      * et détecte s'il s'agit d'un même cycle (report/transfert) ou d'une progression de cycle (Licence -> Master, Prépa -> Spécialité).
      */
-    public function checkExistingPendingDossier(string $email, ?int $academicYearId = null, ?string $targetCycle = null): ?array
-    {
+    public function checkExistingPendingDossier(string $email, ?int $academicYearId = null, ?string $targetCycle = null): ?array  {
         $normalizedEmail = trim(mb_strtolower($email));
         $now = now();
         
@@ -694,8 +692,7 @@ class DossierSubmissionService
     /**
      * Récupère les données d'un dossier pour pré-remplir le formulaire de modification.
      */
-    public function getDossierForUpdate(string $email, ?string $trackingCode = null): array
-    {
+    public function getDossierForUpdate(string $email, ?string $trackingCode = null): array   {
         $normalizedEmail = trim(mb_strtolower($email));
         
         $query = PendingStudent::whereHas('personalInformation', function ($q) use ($normalizedEmail) {
@@ -812,8 +809,7 @@ class DossierSubmissionService
     /**
      * Met à jour le dossier existant d'un candidat en conservant sa Vague 1 d'origine.
      */
-    public function updateExistingDossier(Request $request, array $fileFields): array
-    {
+    public function updateExistingDossier(Request $request, array $fileFields): array   {
         return DB::transaction(function () use ($request, $fileFields) {
             $trackingCode = trim((string) $request->input('tracking_code', ''));
             $email = trim(mb_strtolower((string) $request->input('email', '')));
@@ -1067,8 +1063,7 @@ class DossierSubmissionService
      * Permet au candidat de transférer directement son dossier existant vers la vague active
      * sans avoir besoin de modifier ni re-saisir les informations.
      */
-    public function transferDossierWaveByCandidate(string $email, string $trackingCode): array
-    {
+    public function transferDossierWaveByCandidate(string $email, string $trackingCode): array   {
         return DB::transaction(function () use ($email, $trackingCode) {
             $normalizedEmail = trim(mb_strtolower($email));
             $cleanCode = trim($trackingCode);
@@ -1204,8 +1199,7 @@ class DossierSubmissionService
     /**
      * Récupère les périodes de soumission actives pour un cycle donné.
      */
-    public function getActiveSubmissionPeriods(string $cycleName): array
-    {
+    public function getActiveSubmissionPeriods(string $cycleName): array   {
         $now = now();
         return SubmissionPeriod::whereHas('department.cycle', function ($q) use ($cycleName) {
                 $q->where('name', $cycleName);
@@ -1237,8 +1231,7 @@ class DossierSubmissionService
      * message d'abord, puis la fiche. Pour les candidats qui ne l'ont pas
      * reçue (période où l'email partait sans la pièce jointe).
      */
-    public function resendConfirmation(PendingStudent $pendingStudent): void
-    {
+    public function resendConfirmation(PendingStudent $pendingStudent): void  {
         $pi = $pendingStudent->personalInformation;
         if (!$pi || (!$pi->email && !$pi->contacts)) {
             throw new BusinessException('Ce dossier n\'a ni email ni numéro : la fiche ne peut pas être envoyée.', 'NO_CONTACT', 422);
@@ -1283,8 +1276,7 @@ class DossierSubmissionService
      *
      * @return array{0: string} chemin relatif au disque « local »
      */
-    private function confirmationFile(PendingStudent $ps, PersonalInformation $pi, string $datetimeLabel): array
-    {
+    private function confirmationFile(PendingStudent $ps, PersonalInformation $pi, string $datetimeLabel): array {
         $department = $ps->department ?? Department::find($ps->department_id);
         $academicYear = $ps->academicYear ?? AcademicYear::find($ps->academic_year_id);
 
@@ -1318,8 +1310,7 @@ class DossierSubmissionService
         return [$pdfRelPath];
     }
 
-    private function confirmationMailData(PendingStudent $ps, PersonalInformation $pi, string $datetimeLabel): array
-    {
+    private function confirmationMailData(PendingStudent $ps, PersonalInformation $pi, string $datetimeLabel): array  {
         $department = $ps->department ?? Department::find($ps->department_id);
 
         return [
