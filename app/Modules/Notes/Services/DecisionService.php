@@ -996,8 +996,8 @@ class DecisionService
                 continue;
             }
 
-            $moyenne = $studentInfo->moyenneAnnuelle ?? 0;
-            $hasZero = $studentInfo->hasZero ?? false;
+            $moyenne = data_get($studentInfo, 'moyenneAnnuelle', 0);
+            $hasZero = data_get($studentInfo, 'hasZero', false);
             \Log::info('Moyenne et zéro', ['moyenne' => $moyenne, 'hasZero' => $hasZero, 'validationAverage' => $validationAverage]);
 
             if ($hasZero) {
@@ -1020,9 +1020,10 @@ class DecisionService
                 $newStudyLevel = $academicPath->study_level + 1;
                 $newCohort = ($academicPath->cohort && $academicPath->cohort != 1) ? 1 : $academicPath->cohort;
                 
-                $newPath = AcademicPath::create([
+                $newPath = AcademicPath::firstOrNew([
                     'student_pending_student_id' => $academicPath->student_pending_student_id,
                     'academic_year_id' => $nextYear->id,
+                ], [
                     'study_level' => $newStudyLevel,
                     'role_id' => $academicPath->role_id,
                     'financial_status' => $academicPath->financial_status,
@@ -1030,9 +1031,11 @@ class DecisionService
                     'year_decision' => null,
                     'deliberation_date' => null,
                 ]);
+                $newPath->study_level = $newStudyLevel;
+                $newPath->save();
                 
                 $progressed++;
-                \Log::info('Progression automatique créée', [
+                \Log::info('Parcours de l’année suivante créé ou mis à jour', [
                     'new_path_id' => $newPath->id,
                     'old_level' => $academicPath->study_level,
                     'new_level' => $newStudyLevel,
