@@ -89,6 +89,43 @@ jobs:
             echo "🔗 Creating public/storage symlink..."
             rm -rf $RELEASE_DIR/public/storage
             ln -nfs $SHARED_DIR/storage/app/public $RELEASE_DIR/public/storage
+
+            # ── Frontends : copie depuis la release précédente ───────────────
+            # Les workflows frontend uploadent dans current/public/ mais quand
+            # le backend se redéploie, current pointe sur une nouvelle release
+            # vide. On copie donc les frontends de l'ancienne vers la nouvelle.
+            echo "📦 Copying frontend builds from previous release..."
+            if [ -L "$CURRENT_DIR" ] && [ -e "$CURRENT_DIR" ]; then
+              PREVIOUS_RELEASE=$(readlink "$CURRENT_DIR")
+              if [ -d "$PREVIOUS_RELEASE/public/app-cap" ]; then
+                cp -r "$PREVIOUS_RELEASE/public/app-cap" "$RELEASE_DIR/public/"
+                echo "✅ app-cap copié depuis la release précédente"
+              fi
+              if [ -d "$PREVIOUS_RELEASE/public/app-cap-frontend" ]; then
+                cp -r "$PREVIOUS_RELEASE/public/app-cap-frontend" "$RELEASE_DIR/public/"
+                echo "✅ app-cap-frontend copié depuis la release précédente"
+              fi
+            else
+              echo "⚠️  Aucune release précédente - les frontends seront vides"
+            fi
+
+            # ── Frontends : copie depuis la release précédente ────────────────
+            # Les builds React (app-cap, app-cap-frontend) ne sont PAS dans le
+            # dépôt backend. On les reporte depuis la release active pour qu'ils
+            # survivent à chaque déploiement backend.
+            echo "🖥️  Copie des frontends depuis la release précédente..."
+            PREV_DIR=$(readlink -f $CURRENT_DIR 2>/dev/null || true)
+            for FRONTEND in app-cap app-cap-frontend; do
+              SRC="$PREV_DIR/public/$FRONTEND"
+              DST="$RELEASE_DIR/public/$FRONTEND"
+              if [ -d "$SRC" ] && [ "$(ls -A $SRC 2>/dev/null)" ]; then
+                rm -rf "$DST"
+                cp -a "$SRC" "$DST"
+                echo "  ✅ $FRONTEND copié ($(ls $DST/assets 2>/dev/null | wc -l) assets)"
+              else
+                echo "  ⚠️  $FRONTEND absent de la release précédente — sera vide jusqu'au prochain déploiement frontend"
+              fi
+            done
             
             # Set permissions
             echo "🔐 Setting permissions..."
