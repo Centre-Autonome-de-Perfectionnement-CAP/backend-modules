@@ -89,19 +89,6 @@ jobs:
             echo "🔗 Creating public/storage symlink..."
             rm -rf $RELEASE_DIR/public/storage
             ln -nfs $SHARED_DIR/storage/app/public $RELEASE_DIR/public/storage
-
-            # ── Frontends : symlinks persistants ─────────────────────────────
-            # Les builds app-cap et app-cap-frontend sont stockés dans shared/
-            # et liés dans chaque nouvelle release. Ainsi ils survivent aux
-            # redéploiements backend sans avoir à les rebuilder.
-            echo "🔗 Linking frontend builds from shared/..."
-            mkdir -p $SHARED_DIR/public/app-cap
-            mkdir -p $SHARED_DIR/public/app-cap-frontend
-            rm -rf $RELEASE_DIR/public/app-cap
-            rm -rf $RELEASE_DIR/public/app-cap-frontend
-            ln -nfs $SHARED_DIR/public/app-cap          $RELEASE_DIR/public/app-cap
-            ln -nfs $SHARED_DIR/public/app-cap-frontend $RELEASE_DIR/public/app-cap-frontend
-            echo "✅ Frontends liés depuis shared/public/"
             
             # Set permissions
             echo "🔐 Setting permissions..."
