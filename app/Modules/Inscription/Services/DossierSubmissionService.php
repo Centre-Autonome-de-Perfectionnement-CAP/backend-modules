@@ -280,16 +280,7 @@ class DossierSubmissionService{
                 ->where('end_date', '>=', $now)
                 ->first();
 
-            // Hors période : seul un dossier explicitement autorisé par un admin peut compléter
-            if (!$submissionPeriod && !$pendingStudent->complement_authorized) {
-                throw new BusinessException(
-                    message: "Aucune période de soumission active pour le département sélectionné et cette année académique. Contactez l'administration pour obtenir l'autorisation de compléter votre dossier.",
-                    errorCode: 'NO_ACTIVE_SUBMISSION_PERIOD'
-                );
-            }
-
-
-
+            
             $names = $validated['names'];
             $files = $validated['files'];
             if (!is_array($files)) { $files = [$files]; }
