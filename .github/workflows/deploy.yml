@@ -99,8 +99,8 @@ jobs:
             mkdir -p $SHARED_DIR/public/app-cap
             mkdir -p $SHARED_DIR/public/app-cap-frontend
             # S'assurer que ubuntu peut écrire dans ces dossiers partagés
-            chown -R ubuntu:www-data $SHARED_DIR/public
-            chmod -R 775 $SHARED_DIR/public
+            sudo chown -R ubuntu:www-data $SHARED_DIR/public
+            sudo chmod -R 775 $SHARED_DIR/public
             for FRONTEND in app-cap app-cap-frontend; do
               DST="$RELEASE_DIR/public/$FRONTEND"
               SRC="$SHARED_DIR/public/$FRONTEND"
