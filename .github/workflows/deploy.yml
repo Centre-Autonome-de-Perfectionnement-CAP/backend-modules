@@ -90,41 +90,24 @@ jobs:
             rm -rf $RELEASE_DIR/public/storage
             ln -nfs $SHARED_DIR/storage/app/public $RELEASE_DIR/public/storage
 
-            # ── Frontends : copie depuis la release précédente ───────────────
-            # Les workflows frontend uploadent dans current/public/ mais quand
-            # le backend se redéploie, current pointe sur une nouvelle release
-            # vide. On copie donc les frontends de l'ancienne vers la nouvelle.
-            echo "📦 Copying frontend builds from previous release..."
-            if [ -L "$CURRENT_DIR" ] && [ -e "$CURRENT_DIR" ]; then
-              PREVIOUS_RELEASE=$(readlink "$CURRENT_DIR")
-              if [ -d "$PREVIOUS_RELEASE/public/app-cap" ]; then
-                cp -r "$PREVIOUS_RELEASE/public/app-cap" "$RELEASE_DIR/public/"
-                echo "✅ app-cap copié depuis la release précédente"
-              fi
-              if [ -d "$PREVIOUS_RELEASE/public/app-cap-frontend" ]; then
-                cp -r "$PREVIOUS_RELEASE/public/app-cap-frontend" "$RELEASE_DIR/public/"
-                echo "✅ app-cap-frontend copié depuis la release précédente"
-              fi
-            else
-              echo "⚠️  Aucune release précédente - les frontends seront vides"
-            fi
-
-            # ── Frontends : copie depuis la release précédente ────────────────
-            # Les builds React (app-cap, app-cap-frontend) ne sont PAS dans le
-            # dépôt backend. On les reporte depuis la release active pour qu'ils
-            # survivent à chaque déploiement backend.
-            echo "🖥️  Copie des frontends depuis la release précédente..."
-            PREV_DIR=$(readlink -f $CURRENT_DIR 2>/dev/null || true)
+            # ── Frontends : symlinks vers shared/public/ ─────────────────────
+            # Les workflows frontend uploadent dans shared/public/app-cap* (persistant).
+            # On crée des symlinks depuis la release courante vers ces dossiers partagés,
+            # ce qui garantit que chaque déploiement backend voit la dernière version
+            # frontend sans avoir à copier ni gérer les droits.
+            echo "🔗 Linking frontend builds from shared/public/..."
+            mkdir -p $SHARED_DIR/public/app-cap
+            mkdir -p $SHARED_DIR/public/app-cap-frontend
+            # S'assurer que ubuntu peut écrire dans ces dossiers partagés
+            chown -R ubuntu:www-data $SHARED_DIR/public
+            chmod -R 775 $SHARED_DIR/public
             for FRONTEND in app-cap app-cap-frontend; do
-              SRC="$PREV_DIR/public/$FRONTEND"
               DST="$RELEASE_DIR/public/$FRONTEND"
-              if [ -d "$SRC" ] && [ "$(ls -A $SRC 2>/dev/null)" ]; then
-                rm -rf "$DST"
-                cp -a "$SRC" "$DST"
-                echo "  ✅ $FRONTEND copié ($(ls $DST/assets 2>/dev/null | wc -l) assets)"
-              else
-                echo "  ⚠️  $FRONTEND absent de la release précédente — sera vide jusqu'au prochain déploiement frontend"
-              fi
+              SRC="$SHARED_DIR/public/$FRONTEND"
+              rm -rf "$DST"
+              ln -nfs "$SRC" "$DST"
+              COUNT=$(ls "$SRC/assets" 2>/dev/null | wc -l || echo 0)
+              echo "  ✅ $FRONTEND → $SRC ($COUNT assets)"
             done
             
             # Set permissions
@@ -141,7 +124,7 @@ jobs:
             
             # Run migrations
             echo "🗄️  Running migrations..."
-            #php artisan migrate --force
+            # php artisan migrate --force
             
             # Clear and cache config
             echo "🧹 Clearing caches..."
