@@ -280,7 +280,16 @@ class DossierSubmissionService{
                 ->where('end_date', '>=', $now)
                 ->first();
 
-            
+            // Vérification réelle de l'autorisation :
+            // - hors période active : complement_authorized doit être true
+            // - en période active : toujours autorisé
+            if (!$submissionPeriod && !$pendingStudent->complement_authorized) {
+                throw new BusinessException(
+                    message: "Vous n'êtes pas autorisé à soumettre un complément de dossier en ce moment. Contactez l'administration pour obtenir une autorisation.",
+                    errorCode: 'COMPLEMENT_NOT_AUTHORIZED'
+                );
+            }
+
             $names = $validated['names'];
             $files = $validated['files'];
             if (!is_array($files)) { $files = [$files]; }

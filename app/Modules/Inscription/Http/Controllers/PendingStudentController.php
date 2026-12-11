@@ -534,16 +534,63 @@ class PendingStudentController extends Controller
      * Autoriser un candidat à compléter son dossier hors période de soumission.
      * L'autorisation est à usage unique : elle est consommée dès que le candidat
      * soumet avec succès son complément.
+     * Envoie automatiquement un email et un WhatsApp au candidat avec le lien direct.
      */
     public function authorizeComplement(PendingStudent $pendingStudent): JsonResponse
     {
+        $pendingStudent->loadMissing('personalInformation');
         $pendingStudent->update(['complement_authorized' => true]);
 
-        $nom = trim(($pendingStudent->personalInformation?->first_names ?? '') . ' ' . ($pendingStudent->personalInformation?->last_name ?? ''));
+        $personalInformation = $pendingStudent->personalInformation;
+        $nom = trim(($personalInformation?->first_names ?? '') . ' ' . ($personalInformation?->last_name ?? ''));
+
+        // Lien direct vers la page de complément de dossier
+        $frontendUrl = rtrim(config('app.frontend_url', env('FRONTEND_URL', 'http://localhost:5173')), '/');
+        $complementUrl = "{$frontendUrl}/apply?type=complement&code={$pendingStudent->tracking_code}";
+
+        // Notifications asynchrones (email + WhatsApp)
+        try {
+            $notifier = app(\App\Modules\Core\Services\Notifier::class);
+
+            // Email
+            $notifier->email(
+                $personalInformation?->email,
+                'Autorisation de complément de dossier – CAP-ÉPAC',
+                'emails.complement_authorized',
+                [
+                    'first_names'    => $personalInformation?->first_names ?? $nom,
+                    'tracking_code'  => $pendingStudent->tracking_code,
+                    'complement_url' => $complementUrl,
+                ],
+                toName: $nom,
+            );
+
+            // WhatsApp
+            $notifier->whatsapp(
+                $notifier->phoneFromContacts($personalInformation?->contacts),
+                \App\Modules\Core\Support\WhatsAppText::compose('Autorisation de complément de dossier', [
+                    "Bonjour {$nom},",
+                    'Votre demande de complément de dossier a été *autorisée* par l\'administration CAP-ÉPAC.',
+                    \App\Modules\Core\Support\WhatsAppText::fields([
+                        'Code de suivi' => $pendingStudent->tracking_code,
+                    ]),
+                    "Cliquez sur le lien ci-dessous pour accéder directement à la page de dépôt :",
+                    $complementUrl,
+                    '_Cette autorisation est à usage unique et sera consommée après votre soumission._',
+                ]),
+                "inscription-autorisation-complement:{$pendingStudent->tracking_code}",
+                'Inscription',
+            );
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::error('[authorizeComplement] Échec envoi notifications', [
+                'tracking_code' => $pendingStudent->tracking_code,
+                'error'         => $e->getMessage(),
+            ]);
+        }
 
         return $this->successResponse(
             new PendingStudentResource($pendingStudent),
-            "Autorisation accordée : {$nom} peut maintenant compléter son dossier (code : {$pendingStudent->tracking_code})."
+            "Autorisation accordée : {$nom} peut maintenant compléter son dossier (code : {$pendingStudent->tracking_code}). Email et WhatsApp envoyés."
         );
     }
 
