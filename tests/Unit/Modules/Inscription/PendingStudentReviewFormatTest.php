@@ -127,7 +127,7 @@ class PendingStudentReviewFormatTest extends TestCase
         $this->assertSame('', $row['cuo_opinion']);
     }
 
-    public function test_accented_prepa_export_keeps_the_existing_format_path(): void
+    public function test_accented_prepa_export_uses_the_cuca_cuo_review_format(): void
     {
         $schema = $this->capsule->getConnection()->getSchemaBuilder();
         $schema->create('academic_years', function (Blueprint $table): void {
@@ -165,6 +165,17 @@ class PendingStudentReviewFormatTest extends TestCase
             $table->json('documents')->nullable();
             $table->softDeletes();
         });
+        $schema->create('students', function (Blueprint $table): void {
+            $table->id();
+            $table->string('student_id_number')->nullable();
+            $table->string('matricule')->nullable();
+            $table->softDeletes();
+        });
+        $schema->create('student_pending_student', function (Blueprint $table): void {
+            $table->id();
+            $table->unsignedBigInteger('student_id');
+            $table->unsignedBigInteger('pending_student_id');
+        });
 
         $connection = $this->capsule->getConnection();
         $connection->table('academic_years')->insert(['id' => 25, 'academic_year' => '2026-2027']);
@@ -184,6 +195,10 @@ class PendingStudentReviewFormatTest extends TestCase
         ]);
 
         $this->assertTrue($data['isPrepa']);
-        $this->assertSame([], $data['reviewRows']);
+        $this->assertSame('liste-cuca-cuo', (new PendingStudentExportService())->getTemplate());
+        $this->assertCount(1, $data['reviewRows']);
+        $this->assertSame('TEST', $data['reviewRows'][0]['last_name']);
+        $this->assertSame('', $data['reviewRows'][0]['disability']);
+        $this->assertSame('', $data['reviewRows'][0]['weighted_average']);
     }
 }

@@ -152,14 +152,10 @@ class PendingStudentExportService
         
         $department = $pendingStudents->first()?->department;
         $isPrepa = $department && str_contains(strtolower(Str::ascii($department->name)), 'prepa');
-        $reviewRows = [];
-
-        if (!$isPrepa) {
-            $pendingStudents->load('studentPendingStudents.student');
-            $reviewRows = $pendingStudents->values()
-                ->map(fn (PendingStudent $student, int $index): array => $this->formatStudyReviewRow($student, $index + 1))
-                ->all();
-        }
+        $pendingStudents->load('studentPendingStudents.student');
+        $reviewRows = $pendingStudents->values()
+            ->map(fn (PendingStudent $student, int $index): array => $this->formatStudyReviewRow($student, $index + 1))
+            ->all();
         
         return [
             'pendingStudents' => $pendingStudents,
@@ -255,9 +251,9 @@ class PendingStudentExportService
         return "LISTE_CUCA_CUO_{$academicYear}_{$department}_{$cohort}_{$dateTime}.{$extension}";
     }
 
-    public function getTemplate(bool $isPrepa): string
+    public function getTemplate(): string
     {
-        return $isPrepa ? 'liste-cuca-cuo-prepa' : 'liste-cuca-cuo';
+        return 'liste-cuca-cuo';
     }
 
     public function prepareEmailsExportData(array $filters): array
