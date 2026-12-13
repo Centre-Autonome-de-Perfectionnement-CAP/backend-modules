@@ -165,18 +165,6 @@ class PendingStudentReviewFormatTest extends TestCase
             $table->json('documents')->nullable();
             $table->softDeletes();
         });
-        $schema->create('students', function (Blueprint $table): void {
-            $table->id();
-            $table->string('student_id_number')->nullable();
-            $table->string('matricule')->nullable();
-            $table->softDeletes();
-        });
-        $schema->create('student_pending_student', function (Blueprint $table): void {
-            $table->id();
-            $table->unsignedBigInteger('student_id');
-            $table->unsignedBigInteger('pending_student_id');
-        });
-
         $connection = $this->capsule->getConnection();
         $connection->table('academic_years')->insert(['id' => 25, 'academic_year' => '2026-2027']);
         $connection->table('departments')->insert(['id' => 26, 'name' => 'Prépa Génie Electrique']);

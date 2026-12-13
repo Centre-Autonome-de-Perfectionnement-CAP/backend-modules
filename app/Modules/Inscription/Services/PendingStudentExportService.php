@@ -152,7 +152,14 @@ class PendingStudentExportService
         
         $department = $pendingStudents->first()?->department;
         $isPrepa = $department && str_contains(strtolower(Str::ascii($department->name)), 'prepa');
-        $pendingStudents->load('studentPendingStudents.student');
+        if ($isPrepa) {
+            $pendingStudents->each(
+                static fn (PendingStudent $student) => $student->setRelation('studentPendingStudents', collect())
+            );
+        } else {
+            $pendingStudents->load('studentPendingStudents.student');
+        }
+
         $reviewRows = $pendingStudents->values()
             ->map(fn (PendingStudent $student, int $index): array => $this->formatStudyReviewRow($student, $index + 1))
             ->all();
