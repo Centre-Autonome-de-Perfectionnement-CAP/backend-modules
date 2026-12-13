@@ -9,6 +9,7 @@ use App\Modules\Inscription\Models\Student;
 use App\Modules\Inscription\Models\StudentPendingStudent;
 use App\Modules\Inscription\Services\PendingStudentExportService;
 use Illuminate\Database\Capsule\Manager as Capsule;
+use Illuminate\Database\Schema\Blueprint;
 use PHPUnit\Framework\TestCase;
 
 class PendingStudentReviewFormatTest extends TestCase
@@ -124,5 +125,65 @@ class PendingStudentReviewFormatTest extends TestCase
         $this->assertSame('', $row['weighted_average']);
         $this->assertSame('', $row['cuca_opinion']);
         $this->assertSame('', $row['cuo_opinion']);
+    }
+
+    public function test_accented_prepa_export_keeps_the_existing_format_path(): void
+    {
+        $schema = $this->capsule->getConnection()->getSchemaBuilder();
+        $schema->create('academic_years', function (Blueprint $table): void {
+            $table->id();
+            $table->string('academic_year');
+            $table->boolean('is_current')->default(false);
+        });
+        $schema->create('departments', function (Blueprint $table): void {
+            $table->id();
+            $table->string('name');
+        });
+        $schema->create('personal_information', function (Blueprint $table): void {
+            $table->id();
+            $table->string('last_name')->nullable();
+            $table->string('first_names')->nullable();
+            $table->string('email')->nullable();
+            $table->date('birth_date')->nullable();
+            $table->string('birth_place')->nullable();
+            $table->string('birth_country')->nullable();
+            $table->string('gender')->nullable();
+            $table->json('contacts')->nullable();
+            $table->string('nationality')->nullable();
+        });
+        $schema->create('pending_students', function (Blueprint $table): void {
+            $table->id();
+            $table->unsignedBigInteger('personal_information_id');
+            $table->unsignedBigInteger('academic_year_id');
+            $table->unsignedBigInteger('department_id');
+            $table->string('level')->nullable();
+            $table->string('status')->nullable();
+            $table->string('cuca_opinion')->nullable();
+            $table->text('cuca_comment')->nullable();
+            $table->string('cuo_opinion')->nullable();
+            $table->text('cuo_comment')->nullable();
+            $table->json('documents')->nullable();
+            $table->softDeletes();
+        });
+
+        $connection = $this->capsule->getConnection();
+        $connection->table('academic_years')->insert(['id' => 25, 'academic_year' => '2026-2027']);
+        $connection->table('departments')->insert(['id' => 26, 'name' => 'Prépa Génie Electrique']);
+        $connection->table('personal_information')->insert(['id' => 1, 'last_name' => 'TEST']);
+        $connection->table('pending_students')->insert([
+            'id' => 1,
+            'personal_information_id' => 1,
+            'academic_year_id' => 25,
+            'department_id' => 26,
+            'status' => 'pending',
+        ]);
+
+        $data = (new PendingStudentExportService())->prepareExportData([
+            'year' => '25',
+            'filiere' => '26',
+        ]);
+
+        $this->assertTrue($data['isPrepa']);
+        $this->assertSame([], $data['reviewRows']);
     }
 }

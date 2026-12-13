@@ -6,6 +6,7 @@ use App\Modules\Inscription\Models\PendingStudent;
 use App\Modules\Inscription\Models\AcademicYear;
 use App\Modules\Inscription\Models\StudentPendingStudent;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 
 class PendingStudentExportService
 {
@@ -87,12 +88,7 @@ class PendingStudentExportService
 
     public function prepareExportData(array $filters): array
     {
-        $query = PendingStudent::with([
-            'personalInformation',
-            'department',
-            'academicYear',
-            'studentPendingStudents.student',
-        ]);
+        $query = PendingStudent::with(['personalInformation', 'department', 'academicYear']);
         
         if (!empty($filters['year']) && $filters['year'] !== 'all') {
             if (is_numeric($filters['year'])) {
@@ -146,9 +142,6 @@ class PendingStudentExportService
         }
         
         $pendingStudents = $query->orderBy('id')->get();
-        $reviewRows = $pendingStudents->values()
-            ->map(fn (PendingStudent $student, int $index): array => $this->formatStudyReviewRow($student, $index + 1))
-            ->all();
         
         $academicYear = null;
         if (!empty($filters['year']) && is_numeric($filters['year'])) {
@@ -158,7 +151,15 @@ class PendingStudentExportService
         }
         
         $department = $pendingStudents->first()?->department;
-        $isPrepa = $department && strpos(strtolower($department->name), 'prepa') !== false;
+        $isPrepa = $department && str_contains(strtolower(Str::ascii($department->name)), 'prepa');
+        $reviewRows = [];
+
+        if (!$isPrepa) {
+            $pendingStudents->load('studentPendingStudents.student');
+            $reviewRows = $pendingStudents->values()
+                ->map(fn (PendingStudent $student, int $index): array => $this->formatStudyReviewRow($student, $index + 1))
+                ->all();
+        }
         
         return [
             'pendingStudents' => $pendingStudents,
