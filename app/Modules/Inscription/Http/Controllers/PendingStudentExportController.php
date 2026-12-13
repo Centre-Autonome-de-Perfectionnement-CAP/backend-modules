@@ -67,7 +67,7 @@ class PendingStudentExportController extends Controller
         $worksheet->setCellValue('A1', "FICHE D'EXAMEN DES DOSSIERS CUCA_CUO");
         $worksheet->setCellValue('A2', 'ANNÉE ACADÉMIQUE ' . $data['academicYear']);
 
-        foreach ($data['reviewColumns'] as $index => $header) {
+        foreach (array_values($data['reviewColumns']) as $index => $header) {
             $column = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($index + 1);
             $worksheet->setCellValue($column . '3', $header);
         }
