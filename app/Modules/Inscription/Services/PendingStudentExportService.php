@@ -4,10 +4,32 @@ namespace App\Modules\Inscription\Services;
 
 use App\Modules\Inscription\Models\PendingStudent;
 use App\Modules\Inscription\Models\AcademicYear;
+use App\Modules\Inscription\Models\StudentPendingStudent;
 use Illuminate\Http\Request;
 
 class PendingStudentExportService
 {
+    public const STUDY_REVIEW_COLUMNS = [
+        'order' => "N° d'ordre",
+        'matricule' => 'Matricule (si applicable)',
+        'last_name' => 'Nom(s)',
+        'first_names' => 'Prénom(s)',
+        'gender' => 'Sexe',
+        'birth_date' => 'Date de naissance',
+        'birth_place' => 'Lieu de naissance',
+        'nationality' => 'Nationalité',
+        'disability' => 'Handicap',
+        'phone' => 'Téléphone',
+        'email' => 'E-mail',
+        'level' => "Année d'étude",
+        'specialty' => 'Spécialité',
+        'weighted_average' => 'Moy. Pondérée (si applicable)',
+        'cuca_opinion' => 'Réponse CUCA',
+        'cuca_comment' => 'Motifs / Observations (CUCA)',
+        'cuo_opinion' => 'Décision CUO',
+        'cuo_comment' => 'Motifs / Observations (CUO)',
+    ];
+
     public function validateStudentsHaveStatus(array $filters): ?array
     {
         $query = PendingStudent::query();
@@ -65,7 +87,12 @@ class PendingStudentExportService
 
     public function prepareExportData(array $filters): array
     {
-        $query = PendingStudent::with(['personalInformation', 'department', 'academicYear']);
+        $query = PendingStudent::with([
+            'personalInformation',
+            'department',
+            'academicYear',
+            'studentPendingStudents.student',
+        ]);
         
         if (!empty($filters['year']) && $filters['year'] !== 'all') {
             if (is_numeric($filters['year'])) {
@@ -118,7 +145,10 @@ class PendingStudentExportService
             });
         }
         
-        $pendingStudents = $query->get();
+        $pendingStudents = $query->orderBy('id')->get();
+        $reviewRows = $pendingStudents->values()
+            ->map(fn (PendingStudent $student, int $index): array => $this->formatStudyReviewRow($student, $index + 1))
+            ->all();
         
         $academicYear = null;
         if (!empty($filters['year']) && is_numeric($filters['year'])) {
@@ -137,8 +167,81 @@ class PendingStudentExportService
             'formation' => $department?->name ?? 'Formation générale',
             'isPrepa' => $isPrepa,
             'includeContact' => false,
-            'cohort' => $filters['cohort'] ?? 'all'
+            'cohort' => $filters['cohort'] ?? 'all',
+            'reviewColumns' => self::STUDY_REVIEW_COLUMNS,
+            'reviewRows' => $reviewRows,
         ];
+    }
+
+    public function formatStudyReviewRow(PendingStudent $student, int $order): array
+    {
+        $personalInformation = $student->personalInformation;
+        $linkedStudent = $student->studentPendingStudents
+            ?->first(static fn (StudentPendingStudent $studentLink): bool => $studentLink->student !== null)
+            ?->student;
+        $birthDate = $personalInformation?->birth_date;
+
+        return [
+            'order' => $order,
+            'matricule' => $linkedStudent?->matricule ?: ($linkedStudent?->student_id_number ?? ''),
+            'last_name' => $personalInformation?->last_name ?? '',
+            'first_names' => $personalInformation?->first_names ?? '',
+            'gender' => match (strtoupper((string) $personalInformation?->gender)) {
+                'M' => 'Masculin',
+                'F' => 'Féminin',
+                default => '',
+            },
+            'birth_date' => $birthDate instanceof \DateTimeInterface ? $birthDate->format('d/m/Y') : '',
+            'birth_place' => $personalInformation?->birth_place ?? '',
+            'nationality' => $personalInformation?->nationality ?: ($personalInformation?->birth_country ?? ''),
+            'disability' => '',
+            'phone' => $this->formatPhoneContacts($personalInformation?->contacts),
+            'email' => $personalInformation?->email ?? '',
+            'level' => $student->level ?? '',
+            'specialty' => $student->department?->name ?? '',
+            'weighted_average' => '',
+            'cuca_opinion' => $this->formatOpinion($student->cuca_opinion),
+            'cuca_comment' => $student->cuca_comment ?? '',
+            'cuo_opinion' => $this->formatOpinion($student->cuo_opinion),
+            'cuo_comment' => $student->cuo_comment ?? '',
+        ];
+    }
+
+    private function formatPhoneContacts(mixed $contacts): string
+    {
+        if (is_string($contacts)) {
+            $contacts = json_decode($contacts, true) ?? [];
+        }
+
+        if (!is_array($contacts)) {
+            return '';
+        }
+
+        $phones = $contacts['phone']
+            ?? $contacts['telephone']
+            ?? $contacts['mobile']
+            ?? $contacts['tel']
+            ?? (array_is_list($contacts) ? $contacts : []);
+        $phones = is_array($phones) ? $phones : [$phones];
+
+        $phones = array_map(static function ($phone): string {
+            if (is_array($phone)) {
+                $phone = $phone['phone'] ?? $phone['telephone'] ?? $phone['mobile'] ?? $phone['tel'] ?? '';
+            }
+
+            return is_scalar($phone) ? trim((string) $phone) : '';
+        }, $phones);
+
+        return implode(' / ', array_filter($phones, static fn (string $phone): bool => $phone !== ''));
+    }
+
+    private function formatOpinion(?string $opinion): string
+    {
+        return match (strtolower(trim((string) $opinion))) {
+            'favorable' => 'Favorable',
+            'defavorable' => 'Défavorable',
+            default => '',
+        };
     }
 
     public function generateFilename(string $extension, array $data): string

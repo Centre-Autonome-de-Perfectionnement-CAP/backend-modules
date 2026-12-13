@@ -1,201 +1,105 @@
-@php
-    $include_contact = isset($include_contact) ? $include_contact : false;
-@endphp
-
-
-
 <!DOCTYPE html>
-  <html lang="fr">  
-    <head>
-      <meta charset="utf-8">
-      <meta name="viewport" content="width=device-width, initial-scale=1.0">
-      <title >CUCA-CUO</title>
-      <style>
-       
-          @font-face {
-            font-family: "Arial";
-            src: url('./arial.TTF');
-          }
+<html lang="fr">
+<head>
+    <meta charset="utf-8">
+    <title>Fiche d'examen des dossiers CUCA-CUO</title>
+    <style>
+        @page {
+            size: A4 landscape;
+            margin: 0.5cm;
+        }
 
-          body {
-            margin: 0.5cm 1cm;
-            box-sizing: border-box;
-            font-size: Arial;
-          }
-          
-    
+        body {
+            font-family: Arial, sans-serif;
+            margin: 0;
+            font-size: 6pt;
+        }
 
-          .title{
-            font-weight: bold;
-            text-decoration: underline;
-          }
-
-          .entete {
-            font-family: sans-serif;
-            font-size: 1.1rem;
-             width: 170mm;
-            margin-bottom: 10px;
-            margin-top: 12px;
-            margin-left: 25px;
-          }
-          
-          .entete thead th{
-            padding: 5px;
-          }
-          .entete tbody{
-            text-align: left;
-            width: 70mm;
-          }
-          .entete tbody tr td{
-            border: none;
-          }
-          .entete tbody tr th{
-/*             width: 60mm; */
-            text-decoration: underline;
-            text-align: left;
-          }
-          .dossier ul{
-            text-align: left;
-          }
-          
-          .dossier{
-            padding: 0;
-          }
-
-          .liste {
-            width: 100%;
-            border-collapse: collapse;
-            margin: 10px 0 0 0;
+        h1 {
+            font-size: 14pt;
+            margin: 0 0 4px;
             text-align: center;
-          }
-          .liste th, td {
-              border: 0.5px solid black;
-              padding: 5px;
-          }
-     
- 
-thead {
-    display: table-row-group !important; /* Empêche la répétition */
-}
+        }
 
-.liste tr, .liste td, .liste th {
-    page-break-inside: auto !important;
-    break-inside: auto !important;
-}
-.liste tr {
-    page-break-inside: auto !important;
-}
+        .academic-year {
+            font-size: 9pt;
+            font-weight: bold;
+            margin: 0 0 8px;
+        }
 
-          .name{
-            padding: 5px;
-            font-size: 1rem;
-          }
-          
-          .avis-cuca, .decision{
-            width: 10%;
-          }
-          
-          .numero {
-            width: 3%;
-          }
-          .list-group-item{
-            text-align: left;
-          }
-      </style>
-    </head>   
-    <body> 
+        .liste {
+            border-collapse: collapse;
+            table-layout: fixed;
+            width: 100%;
+        }
 
-      <main>
-          <table class="entete">
-            <tbody>
-                <tr>
-                  <th scope="row" class="title">Etablissement: </th>
-                  <td>ECOLE POLYTECHNIQUE D'ABOMEY-CALAVI</td>
-                </tr>
-                <tr>
-                  <th scope="row" class="title">DEPARTEMENT: </th>
-                  <td>Centre Autonome de Perfectionnement (CAP)</td>
-                </tr>
-                <tr>
-                  <th scope="row" class="title">FORMATION: </th>
-                  <td>{{ $department }} ({{ $formation }})</td>
-                </tr>
-                <tr>
-                  <th scope="row" class="title">ANNEE ACADEMIQUE: </th>
-                  <td>{{ $academicYear }}</td>
-                </tr>
-            </tbody>
-          </table>
-   
-          <table class="liste">
-            <thead>
-                <tr> 
-                    <th>N° d'ordre</th>
-                    <th>Nom et prénoms</th>
-                    
-                    @if($include_contact)
-                    <th>Contact(s)</th>
-                    @endif
-                    
-                    <th>Nationalité</th>
-                    <th>Spécialité et année d'études sollicitées</th>
-                    <th>Composition du dossier</th>
-                    <th>Avis du CUCA (spécialité et années d'études accordées)</th>
-                    <th>Raison/Motif</th>
-                    <th>Décision de la CUO</th>
-                </tr>
-            </thead> 
-            @php
-                $i = 0;
-            @endphp
-            <tbody>
-              @foreach($pendingStudents as $student)
-              @php
-                 $i++;
-               @endphp
-                <tr>
-                    <td class="numero">{{ $i }}</td>
-                    <td>{{ $student->personalInformation->last_name . ' ' . $student->personalInformation->first_names }}</td>
-                    
-                    @if($includeContact)
-                    <td>
-                        <ul class="list-group list-group-numbered">
-                            @php
-                                $contacts = $student->personalInformation->contacts;
-                                if (is_string($contacts)) {
-                                    $contacts = json_decode($contacts, true) ?? [];
-                                }
-                            @endphp
-                            @foreach($contacts as $contact)
-                                <li class="list-group-item">{{ is_array($contact) ? ($contact['phone'] ?? '') : $contact }}</li>
-                            @endforeach
-                        </ul>
-                    </td>
-                    @endif
-                    
-                    <td>{{ $student->personalInformation->birth_country }}</td>
-                    <td>Première année en {{ $student->department->name ?? '' }}</td>
-                    <td>
-                      <ul class="list-group list-group-numbered">
-                      @php
-                          $documents = $student->documents;
-                          if (is_string($documents)) {
-                              $documents = json_decode($documents, true) ?? [];
-                          }
-                      @endphp
-                      @foreach($documents as $piece => $path)
-                      <li class="list-group-item">{{ $piece }}</li>
-                      @endforeach
-                      </ul>
-                    </td>
-                    <td class="avis-cuca">{{ $student->cuca_opinion === 'pending' ? 'Non défini' : $student->cuca_opinion }}</td>
-                    <td>{{ $student->cuca_comment ?? '' }}</td>
-                    <td class="decision">{{ $student->cuo_opinion === 'pending' ? 'Non défini' : ($student->cuo_opinion ?? '') }}</td>
-                </tr>
+        .liste th,
+        .liste td {
+            border: 0.5px solid #000;
+            overflow-wrap: break-word;
+            padding: 3px 2px;
+            vertical-align: top;
+        }
+
+        .liste th {
+            font-size: 6pt;
+            text-align: center;
+        }
+
+        .liste td:first-child {
+            text-align: center;
+        }
+
+        thead {
+            display: table-header-group;
+        }
+
+        tr {
+            page-break-inside: avoid;
+        }
+    </style>
+</head>
+<body>
+    <h1>FICHE D'EXAMEN DES DOSSIERS CUCA_CUO</h1>
+    <p class="academic-year">ANNÉE ACADÉMIQUE {{ $academicYear }}</p>
+
+    <table class="liste">
+        <colgroup>
+            <col style="width: 3%">
+            <col style="width: 5%">
+            <col style="width: 5%">
+            <col style="width: 6%">
+            <col style="width: 3%">
+            <col style="width: 5%">
+            <col style="width: 5%">
+            <col style="width: 5%">
+            <col style="width: 3%">
+            <col style="width: 6%">
+            <col style="width: 8%">
+            <col style="width: 5%">
+            <col style="width: 6%">
+            <col style="width: 5%">
+            <col style="width: 6%">
+            <col style="width: 9%">
+            <col style="width: 6%">
+            <col style="width: 9%">
+        </colgroup>
+        <thead>
+            <tr>
+                @foreach($reviewColumns as $header)
+                    <th>{{ $header }}</th>
                 @endforeach
-            </tbody>
-          </table>
-      </main>
-      <footer></footer>
-    </body>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach($reviewRows as $row)
+                <tr>
+                    @foreach($reviewColumns as $key => $header)
+                        <td>{{ $row[$key] ?? '' }}</td>
+                    @endforeach
+                </tr>
+            @endforeach
+        </tbody>
+    </table>
+</body>
 </html>
