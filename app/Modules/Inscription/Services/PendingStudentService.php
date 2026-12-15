@@ -3,7 +3,6 @@
 namespace App\Modules\Inscription\Services;
 
 use App\Exceptions\BusinessException;
-use App\Modules\Finance\Models\Transaction;
 use App\Modules\Inscription\Models\PendingStudent;
 use App\Modules\Inscription\Models\PersonalInformation;
 use App\Modules\Stockage\Models\File;
@@ -219,12 +218,6 @@ class PendingStudentService
             throw new BusinessException(
                 'Ce dossier est rattaché à un étudiant inscrit : il ne peut pas être supprimé.',
                 'DOSSIER_LIE_ETUDIANT', 409
-            );
-        }
-        if (Transaction::where('pending_student_id', $pendingStudent->id)->exists()) {
-            throw new BusinessException(
-                'Ce dossier porte un paiement enregistré : il ne peut pas être supprimé.',
-                'DOSSIER_LIE_PAIEMENT', 409
             );
         }
 
