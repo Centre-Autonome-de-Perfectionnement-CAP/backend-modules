@@ -17,7 +17,7 @@ const BOT_PHONE_REGEX = /^1313555\d{4}$|^131655500\d{2}$/
 
 /**
  * Mirrors WA Web's `Wid.isRegularUser()` (user ∧ ¬PSA ∧ ¬Bot). Used to gate tctoken
- * storage against malformed notifications — WA Web filters server-side but we
+ * storage against malformed notifications - WA Web filters server-side but we
  * defend here for parity with `WAWebSetTcTokenChatAction.handleIncomingTcToken`.
  * Works for both pre- and post-normalized JIDs (`@c.us` vs `@s.whatsapp.net`).
  */

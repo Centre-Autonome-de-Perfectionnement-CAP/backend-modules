@@ -90,7 +90,7 @@ export const SERVER_ERROR_CODES = {
 	 * since established chats already carry a tctoken.
 	 */
 	MessageAccountRestriction: '463',
-	/** Stanza validation failure (SMAX_INVALID) — likely stale device session */
+	/** Stanza validation failure (SMAX_INVALID) - likely stale device session */
 	SmaxInvalid: '479'
 } as const
 

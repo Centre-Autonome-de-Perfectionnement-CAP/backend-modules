@@ -85,7 +85,7 @@ export const makeLtHashGenerator = ({ indexValueMap, hash }: Pick<LTHashState, '
 			const prevOp = indexValueMap[indexMacBase64]
 			if (operation === proto.SyncdMutation.SyncdOperation.REMOVE) {
 				if (!prevOp) {
-					// WA Web does not throw here — it logs a warning and skips the subtract.
+					// WA Web does not throw here - it logs a warning and skips the subtract.
 					// The missing REMOVE will cause an LTHash mismatch, which is handled
 					// by the MAC validation layer (snapshot recovery or retry).
 					return
@@ -154,7 +154,7 @@ export const isMissingKeyError = (error: any): boolean => {
 /**
  * Determines if an app state sync error is unrecoverable.
  * TypeError indicates a WASM crash; otherwise we give up after MAX_SYNC_ATTEMPTS.
- * Missing keys are NOT checked here — they are handled separately as "Blocked".
+ * Missing keys are NOT checked here - they are handled separately as "Blocked".
  */
 export const isAppStateSyncIrrecoverable = (error: any, attempts: number): boolean => {
 	return attempts >= MAX_SYNC_ATTEMPTS || error?.name === 'TypeError'
@@ -262,7 +262,7 @@ export const decodeSyncdMutations = async (
 		if (validateMacs) {
 			const contentHmac = generateMac(operation!, encContent, record.keyId!.id!, key.valueMacKey)
 			if (Buffer.compare(contentHmac, ogValueMac) !== 0) {
-				// HMAC verification failed — skip this record
+				// HMAC verification failed - skip this record
 				continue
 			}
 		}
@@ -271,7 +271,7 @@ export const decodeSyncdMutations = async (
 		try {
 			result = aesDecrypt(encContent, key.valueEncryptionKey)
 		} catch {
-			// decrypt failed — skip this record instead of aborting
+			// decrypt failed - skip this record instead of aborting
 			continue
 		}
 

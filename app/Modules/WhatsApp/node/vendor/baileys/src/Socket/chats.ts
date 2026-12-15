@@ -694,7 +694,7 @@ export const makeChatsSocket = (config: SocketConfig) => {
 							}
 
 							if (isMissingKeyError(error) && attemptsMap[name] >= MAX_SYNC_ATTEMPTS) {
-								// WA Web treats missing keys as "Blocked" — park the collection
+								// WA Web treats missing keys as "Blocked" - park the collection
 								// until the key arrives via APP_STATE_SYNC_KEY_SHARE.
 								logger.warn(
 									logData,
@@ -844,7 +844,7 @@ export const makeChatsSocket = (config: SocketConfig) => {
 	 * @param tcToken token for subscription, use if present
 	 */
 	const presenceSubscribe = async (toJid: string) => {
-		// Only include tctoken for user JIDs — groups/newsletters don't use tctokens
+		// Only include tctoken for user JIDs - groups/newsletters don't use tctokens
 		const normalizedToJid = jidNormalizedUser(toJid)
 		const isUserJid = isPnUser(normalizedToJid) || isLidUser(normalizedToJid)
 		const tcTokenContent = isUserJid
@@ -1219,7 +1219,7 @@ export const makeChatsSocket = (config: SocketConfig) => {
 		if (historyMsg && shouldProcessHistoryMsg) {
 			const syncType = historyMsg.syncType as proto.HistorySync.HistorySyncType
 
-			// INITIAL_BOOTSTRAP — fire immediately, no progress check (same as WA Web K function)
+			// INITIAL_BOOTSTRAP - fire immediately, no progress check (same as WA Web K function)
 			if (
 				syncType === proto.HistorySync.HistorySyncType.INITIAL_BOOTSTRAP &&
 				!historySyncStatus.initialBootstrapComplete
@@ -1232,7 +1232,7 @@ export const makeChatsSocket = (config: SocketConfig) => {
 				})
 			}
 
-			// RECENT with progress === 100 — explicit completion
+			// RECENT with progress === 100 - explicit completion
 			if (
 				syncType === proto.HistorySync.HistorySyncType.RECENT &&
 				historyMsg.progress === 100 &&
@@ -1399,7 +1399,7 @@ export const makeChatsSocket = (config: SocketConfig) => {
 		}
 
 		// On reconnection (accountSyncCounter > 0), the server does not push
-		// history sync notifications — the device already has its data.
+		// history sync notifications - the device already has its data.
 		// Skip the 20s wait and go online immediately.
 		if (authState.creds.accountSyncCounter > 0) {
 			logger.info('Reconnection with existing sync data, skipping history sync wait. Transitioning to Online.')

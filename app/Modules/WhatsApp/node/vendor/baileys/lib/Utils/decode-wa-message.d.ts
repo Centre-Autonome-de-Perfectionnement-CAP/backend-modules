@@ -40,7 +40,7 @@ export declare const SERVER_ERROR_CODES: {
      * since established chats already carry a tctoken.
      */
     readonly MessageAccountRestriction: "463";
-    /** Stanza validation failure (SMAX_INVALID) — likely stale device session */
+    /** Stanza validation failure (SMAX_INVALID) - likely stale device session */
     readonly SmaxInvalid: "479";
 };
 export declare const extractAddressingContext: (stanza: BinaryNode) => {
