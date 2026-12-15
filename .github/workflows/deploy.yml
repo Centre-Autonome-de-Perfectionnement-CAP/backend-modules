@@ -106,6 +106,29 @@ jobs:
               COUNT=$(ls "$SRC/assets" 2>/dev/null | wc -l || echo 0)
               echo "  ✅ $FRONTEND → $SRC ($COUNT assets)"
             done
+
+            # ── Vitrine (cap-epac.bj) : index.html + assets/ à la racine ─────
+            # Nginx sert current/public/ à la racine du domaine principal.
+            # app-cap (site vitrine) doit donc exposer son index.html et son
+            # dossier assets/ DIRECTEMENT dans public/, pas sous public/app-cap/.
+            # On crée des symlinks persistants vers shared/public/app-cap/ pour
+            # qu'un déploiement backend ne casse jamais la vitrine.
+            echo "🔗 Linking app-cap vitrine assets to public root..."
+            APP_CAP_SRC="$SHARED_DIR/public/app-cap"
+
+            rm -f  "$RELEASE_DIR/public/index.html"
+            ln -nfs "$APP_CAP_SRC/index.html" "$RELEASE_DIR/public/index.html"
+
+            rm -rf "$RELEASE_DIR/public/assets"
+            ln -nfs "$APP_CAP_SRC/assets" "$RELEASE_DIR/public/assets"
+
+            for F in apprenant-sw.js apprenant.manifest.json \
+                      espace-stagiaire-sw.js espace-stagiaire.manifest.json \
+                      vite.svg; do
+              rm -f "$RELEASE_DIR/public/$F"
+              [ -f "$APP_CAP_SRC/$F" ] && ln -nfs "$APP_CAP_SRC/$F" "$RELEASE_DIR/public/$F" || true
+            done
+            echo "  ✅ index.html + assets/ → $APP_CAP_SRC"
             
             # Set permissions
             echo "🔐 Setting permissions..."
