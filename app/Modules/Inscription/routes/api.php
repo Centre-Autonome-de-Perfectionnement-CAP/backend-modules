@@ -33,6 +33,7 @@ Route::prefix('inscription')->group(function () {
             Route::patch('/{pendingStudent}/level', [PendingStudentController::class, 'updateLevel']);
             Route::patch('/{pendingStudent}/pieces/rename', [PendingStudentController::class, 'renamePiece']);
             Route::patch('/{pendingStudent}/transfer-wave', [PendingStudentController::class, 'transferWave']);
+            Route::patch('/{pendingStudent}/transfer-academic-year', [PendingStudentController::class, 'transferAcademicYear']);
             Route::post('/{pendingStudent}/renvoyer-fiche', [PendingStudentController::class, 'resendConfirmation'])->middleware('throttle:20,1');
             Route::patch('/{pendingStudent}/authorize-complement', [PendingStudentController::class, 'authorizeComplement']);
             Route::patch('/{pendingStudent}/revoke-complement', [PendingStudentController::class, 'revokeComplement']);

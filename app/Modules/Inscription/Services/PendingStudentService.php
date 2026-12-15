@@ -230,7 +230,18 @@ class PendingStudentService
 
         $disk = [];
         DB::transaction(function () use ($pendingStudent, &$disk) {
-            $ids = array_filter(array_map('intval', array_values($pendingStudent->documents)));
+            // Extraire les IDs de fichiers — compatible avec l'ancien format (int)
+            // et le nouveau format ({ id, url, custom_name } ou { url, custom_name }).
+            $rawDocs = is_array($pendingStudent->documents) ? $pendingStudent->documents : [];
+            $ids = [];
+            foreach ($rawDocs as $val) {
+                if (is_int($val) || (is_string($val) && ctype_digit($val))) {
+                    $ids[] = (int) $val;
+                } elseif (is_array($val) && isset($val['id']) && is_numeric($val['id'])) {
+                    $ids[] = (int) $val['id'];
+                }
+            }
+            $ids = array_filter($ids);
             $files = File::withTrashed()->where(function ($q) use ($pendingStudent, $ids) {
                 $q->whereIn('id', $ids ?: [0])->orWhere(function ($r) use ($pendingStudent) {
                     $r->where('module_name', 'inscription')->where('module_resource_type', 'pending_student')
@@ -643,6 +654,70 @@ class PendingStudentService
             'department',
             'academicYear',
         ]);
+    }
+
+    /**
+     * Transférer un dossier vers une autre année académique.
+     * Recalcule automatiquement la vague (cohorte) selon les périodes de
+     * soumission de la nouvelle année.
+     */
+    public function transferAcademicYear(PendingStudent $pendingStudent, int $toAcademicYearId, ?string $reason = null, $user = null): PendingStudent
+    {
+        $fromYearId = (int) $pendingStudent->academic_year_id;
+
+        if ($fromYearId === $toAcademicYearId) {
+            throw new \App\Exceptions\BusinessException(
+                message: "Le dossier est déjà rattaché à cette année académique.",
+                errorCode: 'SAME_ACADEMIC_YEAR_TRANSFER'
+            );
+        }
+
+        $toYear = \App\Modules\Inscription\Models\AcademicYear::findOrFail($toAcademicYearId);
+        $fromYear = \App\Modules\Inscription\Models\AcademicYear::find($fromYearId);
+
+        $actorName = 'Scolarité / Administration';
+        if ($user) {
+            $actorName = trim(($user->first_name ?? '') . ' ' . ($user->last_name ?? ''));
+            if (empty($actorName)) {
+                $actorName = $user->email ?? 'Agent Scolarité';
+            }
+        }
+
+        // Recalcul de la vague dans la nouvelle année
+        $academicYearService = app(\App\Modules\Inscription\Services\AcademicYearService::class);
+        $newWave = $academicYearService->resolveWave(
+            $toAcademicYearId,
+            (int) $pendingStudent->department_id,
+            now()
+        );
+
+        $history = $pendingStudent->transfer_history ?? [];
+        $history[] = [
+            'type'            => 'academic_year',
+            'from_year'       => $fromYear?->academic_year ?? $fromYearId,
+            'to_year'         => $toYear->academic_year,
+            'from_wave'       => (int) ($pendingStudent->initial_wave ?? 1),
+            'to_wave'         => $newWave,
+            'transferred_at'  => now()->toDateTimeString(),
+            'transferred_by'  => $actorName,
+            'reason'          => $reason ?: "Transfert vers l'année académique {$toYear->academic_year}",
+        ];
+
+        $pendingStudent->academic_year_id  = $toAcademicYearId;
+        $pendingStudent->initial_wave      = $newWave;
+        $pendingStudent->transfer_history  = $history;
+        $pendingStudent->save();
+
+        Log::info('Dossier transféré vers une autre année académique', [
+            'pending_student_id' => $pendingStudent->id,
+            'tracking_code'      => $pendingStudent->tracking_code,
+            'from_year_id'       => $fromYearId,
+            'to_year_id'         => $toAcademicYearId,
+            'new_wave'           => $newWave,
+            'transferred_by'     => $actorName,
+        ]);
+
+        return $pendingStudent->fresh(['entryDiploma', 'personalInformation', 'department', 'academicYear']);
     }
 
     /**

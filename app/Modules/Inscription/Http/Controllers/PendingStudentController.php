@@ -44,7 +44,7 @@ class PendingStudentController extends Controller
         $this->middleware('auth:sanctum');
         $this->restrictToRoles(self::ALLOWED_ROLES, only: [
             'destroy', 'updateStatus', 'updateLevel', 'resendConfirmation',
-            'authorizeComplement', 'revokeComplement',
+            'authorizeComplement', 'revokeComplement', 'transferAcademicYear',
         ]);
     }
 
@@ -604,6 +604,30 @@ class PendingStudentController extends Controller
         return $this->successResponse(
             new PendingStudentResource($pendingStudent),
             "Autorisation révoquée pour le dossier {$pendingStudent->tracking_code}."
+        );
+    }
+
+    /**
+     * Transférer un dossier vers une autre année académique.
+     * Recalcule la vague automatiquement selon les périodes de la nouvelle année.
+     */
+    public function transferAcademicYear(Request $request, PendingStudent $pendingStudent): JsonResponse
+    {
+        $request->validate([
+            'to_academic_year_id' => 'required|integer|exists:academic_years,id',
+            'reason'              => 'nullable|string|max:500',
+        ]);
+
+        $updated = $this->pendingStudentService->transferAcademicYear(
+            $pendingStudent,
+            (int) $request->input('to_academic_year_id'),
+            $request->input('reason'),
+            $request->user()
+        );
+
+        return $this->successResponse(
+            new PendingStudentResource($updated),
+            "Dossier transféré vers l'année académique {$updated->academicYear?->academic_year}."
         );
     }
 }
