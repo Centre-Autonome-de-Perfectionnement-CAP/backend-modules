@@ -98,7 +98,9 @@ class PendingStudentResource extends JsonResource
                     ];
                 });
             }),
-
+            'academic_year_id' => $this->academic_year_id,
+            'tracking_code'    => $this->tracking_code,
+            'complement_authorized' => (bool) ($this->complement_authorized ?? false),
         ];
     }
 }
