@@ -308,25 +308,17 @@ class AcademicYearService
     }
 
     /**
-     * Récupérer les années académiques pour un département spécifique
-     * Retourne uniquement les années ayant des périodes de soumission actives pour ce département
+     * Récupérer les années académiques pour un département spécifique.
+     * Retourne toutes les années ayant des périodes de soumission configurées
+     * pour ce département — actives, passées ou futures.
+     * Le candidat voit ainsi l'année pour laquelle il postule réellement,
+     * indépendamment de la date courante (un dossier 2026-2027 soumis en
+     * juin 2026 ne doit pas être classé en 2025-2026 faute de période active).
      */
     public function getYearsForDepartment(int $departmentId)
     {
-        $now = now();
-        $today = $now->toDateString();
-
-        return AcademicYear::whereHas('submissionPeriods', function ($query) use ($departmentId, $now, $today) {
-            $query->where('department_id', $departmentId)
-                  ->where(function ($q) use ($now, $today) {
-                      $q->where(function ($sub) use ($now) {
-                          $sub->where('start_date', '<=', $now)
-                              ->where('end_date', '>=', $now);
-                      })->orWhere(function ($sub) use ($today) {
-                          $sub->whereDate('start_date', '<=', $today)
-                              ->whereDate('end_date', '>=', $today);
-                      });
-                  });
+        return AcademicYear::whereHas('submissionPeriods', function ($query) use ($departmentId) {
+            $query->where('department_id', $departmentId);
         })->orderBy('year_start', 'desc')->get();
     }
 
