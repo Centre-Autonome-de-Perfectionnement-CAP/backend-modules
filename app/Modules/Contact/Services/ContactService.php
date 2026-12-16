@@ -44,7 +44,7 @@ class ContactService
      */
     protected function notifyAdmins(Contact $contact): void
     {
-        $primaryEmail = config('mail.contact.to', 'contact@cap-epac.online');
+        $primaryEmail = config('mail.contact.to', 'contact@cap-epac.bj');
         $ccEmail = config('mail.contact.cc');
 
         $alerts = [];

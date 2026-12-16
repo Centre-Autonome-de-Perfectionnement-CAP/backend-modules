@@ -42,7 +42,7 @@
 <body>
   <div class="container">
     <div class="header">
-      <img src="https://cap-epac.online/images/logo.png" alt="Logo CAP-EPAC" class="logo">
+      <img src="{{ config("app.url") }}/images/logo.png" alt="Logo CAP-EPAC" class="logo">
       <div class="institution-name">Centre Autonome de Perfectionnement</div>
     </div>
     <div class="hero">

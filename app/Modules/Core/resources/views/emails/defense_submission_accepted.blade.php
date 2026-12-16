@@ -59,7 +59,7 @@
 </head>
 <body>
     <div class="header">
-        <img src="https://www.cap-epac.online/assets/imgs/logo.png" alt="CAP Logo" class="logo">
+        <img src="{{ config("app.url") }}/assets/imgs/logo.png" alt="CAP Logo" class="logo">
         <h1>Félicitations ! Votre dossier est accepté</h1>
     </div>
     

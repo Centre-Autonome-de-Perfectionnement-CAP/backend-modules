@@ -65,7 +65,7 @@
 </head>
 <body>
     <div class="header">
-        <img src="https://www.cap-epac.online/assets/imgs/logo.png" alt="CAP Logo" class="logo">
+        <img src="{{ config("app.url") }}/assets/imgs/logo.png" alt="CAP Logo" class="logo">
         <h1>Votre dossier de soutenance n'a pas été retenu</h1>
     </div>
     

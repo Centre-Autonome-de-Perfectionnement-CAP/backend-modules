@@ -142,7 +142,7 @@
                 EPAC, Abomey-Calavi
             </p>
             <p style="margin: 10px 0 0 0;">
-                📧 <a href="mailto:contact@cap-epac.online">contact@cap-epac.online</a> | 
+                📧 <a href="mailto:{{ config('mail.contact.to', 'contact@cap-epac.bj') }}">{{ config('mail.contact.to', 'contact@cap-epac.bj') }}</a> | 
                 📞 +229 01 91 94 73 67
             </p>
             <p style="margin: 10px 0 0 0; font-size: 12px; color: #999;">

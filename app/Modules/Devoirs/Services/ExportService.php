@@ -31,7 +31,7 @@ class ExportService
         foreach ($evenements as $ev) {
             $start = str_replace(['-', 'T', ':'], '', $ev['start']);   // 20261212T080000
             $end   = str_replace(['-', 'T', ':'], '', $ev['end']);
-            $uid   = 'devoir-' . $ev['id'] . '@cap-epac.online';
+            $uid   = 'devoir-' . $ev['id'] . '@cap-epac.bj';
 
             $lignes[] = 'BEGIN:VEVENT';
             $lignes[] = 'UID:' . $uid;

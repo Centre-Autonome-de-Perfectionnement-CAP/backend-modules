@@ -126,7 +126,7 @@ return [
     */
 
     'contact' => [
-        'to' => env('MAIL_CONTACT_TO', 'contact@cap-epac.online'),
+        'to' => env('MAIL_CONTACT_TO', 'contact@cap-epac.bj'),
         'cc' => env('MAIL_CONTACT_CC', 'owomax@gmail.com'),
     ],
 
