@@ -142,6 +142,39 @@ setInterval(() => {
     }
 }, 5 * 60_000)
 
+// ─── File d'envoi unique (filet de sécurité) ─────────────────────────────────
+//
+// Tous les appelants (file Laravel ou appels directs) passent par ici : un
+// seul envoi vers WhatsApp à la fois, avec un écart minimal aléatoire entre
+// deux envois. Au-delà de SEND_QUEUE_MAX demandes en attente, le bridge
+// répond 429 (transitoire) : Laravel remet le message en file au lieu
+// d'attendre au-delà de son délai. La cadence fine reste gérée côté Laravel
+// (WhatsAppFlow).
+const SEND_GAP_MIN_MS = 1500
+const SEND_GAP_MAX_MS = 3000
+const SEND_QUEUE_MAX = 8
+let sendChain: Promise<unknown> = Promise.resolve()
+let sendPending = 0
+let lastSendAt = 0
+
+function sendSerial<T>(task: () => Promise<T>): Promise<T> | null {
+  if (sendPending >= SEND_QUEUE_MAX) return null
+  sendPending++
+  const run = sendChain.then(async () => {
+    const gap = SEND_GAP_MIN_MS + Math.floor(Math.random() * (SEND_GAP_MAX_MS - SEND_GAP_MIN_MS))
+    const wait = lastSendAt + gap - Date.now()
+    if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait))
+    try {
+      return await task()
+    } finally {
+      lastSendAt = Date.now()
+      sendPending--
+    }
+  })
+  sendChain = run.catch(() => undefined)
+  return run
+}
+
 // ─── Relais webhook vers Laravel ───────────────────────────────────────────────
 
 /**
@@ -283,14 +316,22 @@ app.post('/send-message', requireApiKey, rateLimit, async (req, res) => {
             return
         }
 
-        const jid = await resolveJid(sock, cleanTo)
-        if (!jid) {
-            if (logId) await markMessageFailed(logId, 'Numéro non enregistré sur WhatsApp')
-            res.status(404).json({ success: false, error: 'Numéro non enregistré sur WhatsApp' })
-            return
-        }
-
-        await waManager.sendMessage(jid, textTrimmed)
+        const outcome = sendSerial(async () => {
+      const jid = await resolveJid(sock, cleanTo)
+      if (!jid) return false
+      await waManager.sendMessage(jid, textTrimmed)
+      return true
+    })
+    if (!outcome) {
+      if (logId) await markMessageFailed(logId, "File d'envoi saturée")
+      res.status(429).json({ success: false, error: "File d'envoi saturée - nouvel essai plus tard" })
+      return
+    }
+    if (!(await outcome)) {
+      if (logId) await markMessageFailed(logId, 'Numéro non enregistré sur WhatsApp')
+      res.status(404).json({ success: false, error: 'Numéro non enregistré sur WhatsApp' })
+      return
+    }
         if (logId) await markMessageSent(logId)
         res.json({ success: true })
 
@@ -358,14 +399,22 @@ app.post('/send-file', requireApiKey, rateLimit, async (req, res) => {
             return
         }
 
-        const jid = await resolveJid(sock, cleanTo)
-        if (!jid) {
-            if (logId) await markMessageFailed(logId, 'Numéro non enregistré sur WhatsApp')
-            res.status(404).json({ success: false, error: 'Numéro non enregistré sur WhatsApp' })
-            return
-        }
-
-        await waManager.sendFileMessage(jid, { url: fileUrl, fileName, mimetype: mimeType, caption: captionStr })
+        const outcome = sendSerial(async () => {
+      const jid = await resolveJid(sock, cleanTo)
+      if (!jid) return false
+      await waManager.sendFileMessage(jid, { url: fileUrl, fileName, mimetype: mimeType, caption: captionStr })
+      return true
+    })
+    if (!outcome) {
+      if (logId) await markMessageFailed(logId, "File d'envoi saturée")
+      res.status(429).json({ success: false, error: "File d'envoi saturée - nouvel essai plus tard" })
+      return
+    }
+    if (!(await outcome)) {
+      if (logId) await markMessageFailed(logId, 'Numéro non enregistré sur WhatsApp')
+      res.status(404).json({ success: false, error: 'Numéro non enregistré sur WhatsApp' })
+      return
+    }
         if (logId) await markMessageSent(logId)
         res.json({ success: true })
 

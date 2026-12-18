@@ -4,6 +4,7 @@ namespace App\Modules\Core\Services;
 
 use App\Modules\Core\Jobs\SendNotificationJob;
 use App\Modules\WhatsApp\Services\WhatsAppBridgeClient;
+use App\Modules\WhatsApp\Services\WhatsAppFlow;
 use Illuminate\Mail\Mailable;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
@@ -22,14 +23,13 @@ use Illuminate\Support\Facades\Log;
  *     instantané par le destinataire ;
  *   - diffusion de masse (bulk = true) : file `emails` (traitée après
  *     `default`, ne retarde jamais le transactionnel) et envois cadencés
- *     (voir reserveSlot()) pour ne jamais saturer le SMTP ni faire
+ *     (voir WhatsAppFlow et reserveSlot()) pour ne jamais saturer le SMTP ni faire
  *     suspendre le numéro WhatsApp.
  */
 class Notifier
 {
     public const QUEUE_BULK = 'emails';
 
-    private const BULK_GAP_WA_MS    = 4000;
     private const BULK_GAP_EMAIL_MS = 1000;
 
     public function __construct(private WhatsAppBridgeClient $bridge) {}
@@ -100,10 +100,11 @@ class Notifier
      * @param array $fallbackEmail email de secours (champs du canal 'email') : envoyé à la
      *                             place si le numéro manque ou si le WhatsApp échoue
      * @param \DateTimeInterface|null $at envoi différé (ex. pas de message la nuit)
+     * @param int|null $priority priorité WhatsAppFlow (P1 à P3), sinon déduite de l'appel
      */
     public function whatsapp(
         ?string $phone, string $message, string $context, string $module, bool $bulk = false,
-        array $fallbackEmail = [], ?\DateTimeInterface $at = null,
+        array $fallbackEmail = [], ?\DateTimeInterface $at = null, ?int $priority = null,
     ): void {
         $fallback = $this->isEmail($fallbackEmail['to'] ?? null)
             ? ['channel' => 'email', 'payload' => ['to' => trim($fallbackEmail['to'])] + $fallbackEmail]
@@ -118,10 +119,10 @@ class Notifier
 
         $this->dispatch('whatsapp', [
             'phone' => $phone, 'message' => $message, 'context' => $context, 'module' => $module,
-        ] + ($fallback ? ['fallback' => $fallback] : []), $bulk, $at);
+        ] + ($fallback ? ['fallback' => $fallback] : []), $bulk, $at, $priority);
     }
 
-    /** Fichier WhatsApp (le fichier doit rester sur le disque jusqu'à l'envoi). */
+    /** Fichier WhatsApp (le fichier doit rester sur le disque jusqu'à l'envoi) : $caption est le message, envoyé en légende du fichier. */
     public function whatsappFile(
         ?string $phone,
         string $disk,
@@ -130,7 +131,7 @@ class Notifier
         string $caption,
         string $context,
         string $module,
-        bool $bulk = false,
+        bool $bulk = false, ?\DateTimeInterface $at = null, ?int $priority = null,
     ): void {
         if (!$this->hasPhone($phone)) {
             return;
@@ -139,7 +140,7 @@ class Notifier
         $this->dispatch('whatsapp_file', [
             'phone' => $phone, 'disk' => $disk, 'path' => $path, 'file_name' => $fileName,
             'caption' => $caption, 'context' => $context, 'module' => $module,
-        ], $bulk);
+        ], $bulk, $at, $priority);
     }
 
     /**
@@ -160,61 +161,82 @@ class Notifier
 
     // ── Interne ──────────────────────────────────────────────────────────────
 
-    private function dispatch(string $channel, array $payload, bool $bulk, ?\DateTimeInterface $at = null): void
+    private function dispatch(string $channel, array $payload, bool $bulk, ?\DateTimeInterface $at = null, ?int $priority = null): void
     {
         try {
-            if ($at !== null && $at > now()) {
-                // Envoi différé (heure choisie) : toujours par la file.
-                SendNotificationJob::dispatch($channel, $payload)->delay($at);
-                return;
+            $delayMs = $at !== null ? max(0, ($at->getTimestamp() - time()) * 1000) : 0;
+
+            if (str_starts_with($channel, 'whatsapp')) {
+                // Priorité : masse → P3 ; programmé, tâche planifiée ou action
+                // d'un membre du personnel → P2 ; la personne vient d'agir → P1.
+                $byStaff = $priority === null && !$bulk && $at === null && $this->staffActing();
+                $priority ??= $bulk ? WhatsAppFlow::P3
+                    : (($at !== null || $byStaff || app()->runningInConsole()) ? WhatsAppFlow::P2 : WhatsAppFlow::P1);
+                $payload['priority'] = $priority;
+                if ($byStaff) {
+                    // Action d'un agent : attente minimale avant l'envoi.
+                    $delayMs = max($delayMs, WhatsAppFlow::P2_DELAY_SECONDS * 1000);
+                }
+                if ($priority !== WhatsAppFlow::P1) {
+                    // Créneau réservé : les messages en attente restent étalés,
+                    // y compris ceux reportés au matin.
+                    $delayMs = WhatsAppFlow::reserveMs($priority, $delayMs);
+                }
+            } elseif ($bulk) {
+                $delayMs = max($delayMs, $this->reserveSlot());
             }
-            if (!$bulk) {
-                // Transactionnel : part juste après la réponse, sans worker.
+
+            if (!$bulk && $delayMs === 0) {
+                // Transactionnel : part juste après la réponse, sans worker ;
+                // le tour d'envoi WhatsApp est vérifié au moment de partir.
                 SendNotificationJob::send($channel, $payload);
                 return;
             }
 
             $pending = SendNotificationJob::dispatch($channel, $payload);
-
             if ($bulk) {
                 $pending->onQueue(self::QUEUE_BULK);
-                $delay = $this->reserveSlot(str_starts_with($channel, 'whatsapp') ? 'whatsapp' : 'email');
-                if ($delay > 0) {
-                    $pending->delay(now()->addMilliseconds($delay));
-                }
+            }
+            if ($delayMs > 0) {
+                $pending->delay(now()->addMilliseconds($delayMs));
             }
         } catch (\Throwable $e) {
             Log::error('[Notifier] Mise en file impossible', [
                 'channel' => $channel,
-                'to'      => $payload['to'] ?? ($payload['phone'] ?? null),
-                'error'   => $e->getMessage(),
+                'to' => $payload['to'] ?? ($payload['phone'] ?? null),
+                'error' => $e->getMessage(),
             ]);
         }
     }
 
-    /**
-     * Cadence des diffusions de masse : réserve le prochain créneau d'envoi
-     * du canal (horloge partagée entre toutes les requêtes et tous les
-     * workers) et renvoie le délai en millisecondes.
-     *
-     *   - WhatsApp : un message toutes les ~4 s (+ 0 à 2 s aléatoires), soit
-     *     au plus ~900 messages/heure - rythme « humain » qui évite la
-     *     suspension du numéro ;
-     *   - email    : un message par seconde (évite le refus du serveur SMTP).
-     *
-     * Le transactionnel (bulk = false) n'est jamais retardé.
-     */
-    private function reserveSlot(string $channel): int
+    /** Un membre du personnel connecté vient d'agir (requête HTTP authentifiée). */
+    private function staffActing(): bool
     {
-        $gapMs    = $channel === 'whatsapp' ? self::BULK_GAP_WA_MS : self::BULK_GAP_EMAIL_MS;
-        $jitterMs = $channel === 'whatsapp' ? random_int(0, 2000) : 0;
-        $key      = "notifier:bulk-slot:{$channel}";
+        if (app()->runningInConsole()) {
+            return false;
+        }
 
         try {
-            return Cache::lock("{$key}:lock", 5)->block(3, function () use ($key, $gapMs, $jitterMs) {
-                $nowMs  = (int) floor(microtime(true) * 1000);
-                $lastMs = (int) Cache::get($key, 0);
-                $slotMs = max($nowMs, $lastMs + $gapMs) + $jitterMs;
+            return auth()->user() instanceof \App\Models\User;
+        } catch (\Throwable) {
+            return false;
+        }
+    }
+
+    /**
+     * Cadence des emails de masse : un message par seconde (évite le refus du
+     * serveur SMTP). Horloge partagée entre toutes les requêtes et tous les
+     * workers ; renvoie le délai en millisecondes. Le WhatsApp est régulé par
+     * WhatsAppFlow.
+     */
+    private function reserveSlot(): int
+    {
+        $key = 'notifier:bulk-slot:email';
+
+        try {
+            return Cache::lock("{$key}:lock", 5)->block(3, function () use ($key) {
+                $nowMs = (int) floor(microtime(true) * 1000);
+                $slotMs = max($nowMs, (int) Cache::get($key, 0) + self::BULK_GAP_EMAIL_MS);
                 Cache::put($key, $slotMs, now()->addDay());
 
                 return max(0, $slotMs - $nowMs);

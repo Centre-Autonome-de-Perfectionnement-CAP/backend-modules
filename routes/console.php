@@ -81,3 +81,12 @@ Schedule::command('queue:work --queue=default,emails --stop-when-empty --sleep=1
     ->everyMinute()
     ->withoutOverlapping(5)
     ->runInBackground();
+
+// Récapitulatif WhatsApp du personnel des stages : un message par personne.
+foreach (['10:00', '13:00', '17:45'] as $time) {
+    Schedule::command('stages:send-staff-digest')
+        ->weekdays()
+        ->dailyAt($time)
+        ->timezone('Africa/Porto-Novo')
+        ->withoutOverlapping(10);
+}

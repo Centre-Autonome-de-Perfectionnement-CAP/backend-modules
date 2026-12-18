@@ -10,6 +10,8 @@ use App\Modules\Stages\Models\StageRequest;
 use App\Modules\Stages\Support\BusinessHours;
 use App\Modules\Stages\Support\StageAccess;
 use App\Modules\Stages\Support\StageStatus;
+use App\Modules\WhatsApp\Services\WhatsAppFlow;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -25,6 +27,13 @@ use Illuminate\Support\Facades\Schema;
 class StageNotifier
 {
     private const MODULE = 'Stages';
+
+    /** Récapitulatif du personnel : stage_digest_items.kind = « s: » + id de l'utilisateur. */
+    private const STAFF_KIND = 's:';
+
+    private const DIGEST_LINE_MAX = 200;
+
+    private const DIGEST_MAX_LINES = 15;
 
     public function __construct(private readonly Notifier $notifier) {}
 
@@ -97,26 +106,25 @@ class StageNotifier
         ];
         $both = $official || $file !== null;
 
-        $this->notifier->whatsapp(
-            $who['phone'],
-            WhatsAppText::compose($title, [
+        $message = WhatsAppText::compose($title, [
                 $greeting,
                 implode("\n\n", $paragraphs),
                 WhatsAppText::fields($fields),
                 $highlight ? ($highlightTitle ? "*{$highlightTitle} :*\n{$highlight}" : $highlight) : '',
                 $ctaUrl ? (($ctaLabel ? "{$ctaLabel} :\n" : '') . $ctaUrl) : '',
-            ]),
-            "{$context}:{$who['reference']}",
-            self::MODULE,
-            fallbackEmail: $both ? [] : $email,
-            at: $at,
-        );
+            ]);
 
-        // Document joint (ex. note de service en PDF) : envoyé juste après le message.
         if ($file) {
+            // Document joint : un seul envoi, le message en légende du fichier
+            // (ou juste avant s'il est trop long), jamais la nuit.
             $this->notifier->whatsappFile(
-                $who['phone'], $file['disk'], $file['path'], $file['name'], $file['caption'] ?? $title,
-                "{$context}-pdf:{$who['reference']}", self::MODULE,
+                $who['phone'], $file['disk'], $file['path'], $file['name'], $message,
+                "{$context}-pdf:{$who['reference']}", self::MODULE, at: $at,
+            );
+        } else {
+            $this->notifier->whatsapp(
+                $who['phone'], $message, "{$context}:{$who['reference']}", self::MODULE,
+                fallbackEmail: $both ? [] : $email, at: $at,
             );
         }
 
@@ -135,9 +143,9 @@ class StageNotifier
      * @param string[]            $paragraphs
      * @param array<string,mixed> $fields
      */
-    public function toManagers(StageRequest $req, string $title, array $paragraphs, array $fields = [], string $context = 'stage-staff'): void
+    public function toManagers(StageRequest $req, string $title, array $paragraphs, array $fields = [], string $context = 'stage-staff', bool $urgent = false): void
     {
-        $this->toManagersGeneric($title, $paragraphs, $fields, "{$context}:{$req->reference}", $this->staffUrl($req), $req->reference);
+        $this->toManagersGeneric($title, $paragraphs, $fields, "{$context}:{$req->reference}", $this->staffUrl($req), $req->reference, $urgent);
     }
 
     /**
@@ -146,18 +154,21 @@ class StageNotifier
      *
      * @param StageRequest|StageRequest[] $reqs   un stagiaire, ou les deux d'un binôme
      * @param \Illuminate\Support\Collection|null $also autres membres du personnel à prévenir (invités…)
+     * @param bool $urgent envoi immédiat au lieu du récapitulatif
      * @param string[]                    $paragraphs
      * @param array<string,mixed>         $fields
      */
     public function toFollowers(
         StageRequest|array $reqs, string $title, array $paragraphs, array $fields = [],
-        string $context = 'stage-staff', ?string $url = null, ?\Illuminate\Support\Collection $also = null,
+        string $context = 'stage-staff', ?string $url = null, ?\Illuminate\Support\Collection $also = null, bool $urgent = false,
     ): void {
         $reqs  = is_array($reqs) ? array_values($reqs) : [$reqs];
         $first = $reqs[0];
+        // Stage terminé (date de fin enregistrée) : ses superviseurs ne sont plus prévenus.
         $this->toStaff(
-            collect($reqs)->flatMap(fn (StageRequest $r) => $this->supervisorsOf($r))->concat(StageAccess::managers())->concat($also ?? []),
+            collect($reqs)->filter(fn (StageRequest $r) => $this->isOngoing($r))->flatMap(fn (StageRequest $r) => $this->supervisorsOf($r))->concat(StageAccess::managers())->concat($also ?? []),
             $title, $paragraphs, $fields, "{$context}:{$first->reference}", $url ?? $this->staffUrl($first), $first->reference,
+            $urgent,
         );
     }
 
@@ -178,7 +189,7 @@ class StageNotifier
      */
     public function toManagersGeneric(
         string $title, array $paragraphs, array $fields = [], string $context = 'stage-staff',
-        ?string $url = null, ?string $reference = null,
+        ?string $url = null, ?string $reference = null, bool $urgent = false,
     ): void {
         $managers = StageAccess::managers();
         if ($managers->isEmpty()) {
@@ -186,7 +197,7 @@ class StageNotifier
             return;
         }
 
-        $this->toStaff($managers, $title, $paragraphs, $fields, $context, $url, $reference);
+        $this->toStaff($managers, $title, $paragraphs, $fields, $context, $url, $reference, $urgent);
     }
 
     /**
@@ -197,14 +208,20 @@ class StageNotifier
      */
     public function toStaff(
         \Illuminate\Support\Collection $recipients, string $title, array $paragraphs, array $fields = [],
-        string $context = 'stage-staff', ?string $url = null, ?string $reference = null,
+        string $context = 'stage-staff', ?string $url = null, ?string $reference = null, bool $urgent = false,
     ): void {
         $managers = $recipients->unique(fn ($m) => $m->email ?? $m->phone);
         $url ??= rtrim((string) config('app.url'), '/') . '/services/stages';
         $slot = BusinessHours::nextStaffSlot();
         $subject = $reference ? "{$title} - {$reference}" : $title;
+        $digest = !$urgent && $this->digestReady();
+        $line = $digest ? $this->digestLine($title, $paragraphs, $reference) : '';
 
         foreach ($managers as $m) {
+            // Récapitulatif (10h, 13h, 17h45) : mis de côté, un seul message par personne.
+            if ($digest && !empty($m->id) && $this->putInDigest((int) $m->id, $line)) {
+                continue;
+            }
             $greeting = 'Bonjour ' . trim(($m->first_name ?? '') . ' ' . ($m->last_name ?? '')) . ',';
 
             // WhatsApp seul ; l'email part à la place si le numéro manque ou si le WhatsApp échoue.
@@ -230,7 +247,7 @@ class StageNotifier
                         "Ouvrir :\n{$url}",
                     ]),
                     'context' => $context,
-                    'module'  => self::MODULE,
+                    'module'  => self::MODULE, 'priority' => WhatsAppFlow::P2,
                 ] + ($email ? ['fallback' => ['channel' => 'email', 'payload' => $email]] : []), $slot);
             } elseif ($email) {
                 $this->send('email', $email, $slot);
@@ -290,6 +307,8 @@ class StageNotifier
             "Actions des superviseurs aujourd'hui ({$n})",
             [$items->map(fn ($i) => '- ' . $i->line)->implode("\n"), 'Vous pouvez revenir sur chacune de ces décisions depuis la plateforme.'],
             [], 'stage-superviseur-recap', rtrim((string) config('app.url'), '/') . '/services/stages',
+            null,
+            true,
         );
         DB::table('stage_digest_items')->whereIn('id', $items->pluck('id'))->delete();
 
@@ -323,9 +342,82 @@ class StageNotifier
                 at: $at,
             );
         }
-        $this->toStaff(StageAccess::managers()->concat(StageAccess::supervisors()), $title, $paragraphs, [], $context, $staffUrl);
+        $this->toStaff(StageAccess::managers()->concat(StageAccess::supervisors()), $title, $paragraphs, [], $context, $staffUrl, null, true);
 
         return $interns->count();
+    }
+
+    /**
+     * Récapitulatif du personnel (10h, 13h, 17h45, jours ouvrés) : un seul
+     * WhatsApp par personne, avec les notifications mises de côté depuis le
+     * précédent. Les urgences n'y passent pas (toStaff avec $urgent).
+     */
+    public function sendStaffDigest(): int
+    {
+        if (!$this->digestReady()) {
+            return 0;
+        }
+
+        $items = DB::table('stage_digest_items')->where('kind', 'like', self::STAFF_KIND . '%')
+            ->orderBy('id')->get(['id', 'kind', 'line']);
+        if ($items->isEmpty()) {
+            return 0;
+        }
+
+        $ids = $items->map(fn ($i) => (int) substr($i->kind, strlen(self::STAFF_KIND)))->unique()->values();
+        $users = DB::table('users')->whereIn('id', $ids)->whereNull('deleted_at')
+            ->get(['id', 'email', 'phone', 'first_name', 'last_name'])->keyBy('id');
+        $url = rtrim((string) config('app.url'), '/') . '/services/stages';
+
+        $sent = 0;
+        foreach ($items->groupBy('kind') as $kind => $group) {
+            $user = $users->get((int) substr((string) $kind, strlen(self::STAFF_KIND)));
+            if ($user) {
+                $n = $group->count();
+                $lines = $group->take(self::DIGEST_MAX_LINES)->map(fn ($i) => '- ' . $i->line)->implode("\n");
+                if ($n > self::DIGEST_MAX_LINES) {
+                    $lines .= "\n- et " . ($n - self::DIGEST_MAX_LINES) . ' autre(s) sur la plateforme';
+                }
+                $this->toStaff(collect([$user]), "Récapitulatif des stages ({$n})", [$lines], [], 'stage-recap', $url, null, true);
+                $sent++;
+            }
+            DB::table('stage_digest_items')->whereIn('id', $group->pluck('id'))->delete();
+        }
+
+        return $sent;
+    }
+
+    /** Stage en cours d'après la date de fin enregistrée (sans date : en cours). */
+    private function isOngoing(StageRequest $req): bool
+    {
+        if (empty($req->date_fin)) {
+            return true;
+        }
+
+        return Carbon::parse($req->date_fin)->toDateString() >= BusinessHours::today()->toDateString();
+    }
+
+    /** Ligne du récapitulatif : titre, référence et début du message. */
+    private function digestLine(string $title, array $paragraphs, ?string $reference): string
+    {
+        $text = trim((string) preg_replace('/\s+/u', ' ', str_replace('*', '', (string) ($paragraphs[0] ?? ''))));
+        $line = $title . ($reference ? " ({$reference})" : '') . ($text !== '' ? " : {$text}" : '');
+
+        return mb_strlen($line) > self::DIGEST_LINE_MAX ? mb_substr($line, 0, self::DIGEST_LINE_MAX - 3) . '...' : $line;
+    }
+
+    /** Met une notification de côté pour le récapitulatif ; faux si impossible (envoi direct). */
+    private function putInDigest(int $userId, string $line): bool
+    {
+        try {
+            DB::table('stage_digest_items')->insert(['kind' => self::STAFF_KIND . $userId, 'line' => $line, 'created_at' => now()]);
+
+            return true;
+        } catch (\Throwable $e) {
+            Log::warning('[Stages] Notification non mise de côté : envoi direct', ['error' => $e->getMessage()]);
+
+            return false;
+        }
     }
 
     public function suiviUrl(StageRequest $req): string

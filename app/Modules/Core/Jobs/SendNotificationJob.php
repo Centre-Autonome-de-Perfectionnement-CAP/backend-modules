@@ -3,6 +3,7 @@
 namespace App\Modules\Core\Jobs;
 
 use App\Modules\WhatsApp\Services\WhatsAppBridgeClient;
+use App\Modules\WhatsApp\Services\WhatsAppFlow;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -28,7 +29,7 @@ use Illuminate\Support\Facades\Storage;
  *                      (fallback : envoi de secours, ex. un email, si le WhatsApp
  *                      échoue définitivement ou après FALLBACK_AFTER essais ratés)
  *   'whatsapp_file'  → { phone, disk, path, file_name, caption?, context, module? }
- *                      (caption : envoyé en message à part, AVANT le fichier)
+ *                      (caption : le message, en légende du fichier ; juste avant s'il est trop long)
  *
  * Politique de retry :
  *   - retryUntil() = 24 h pour les incidents transitoires (bridge
@@ -64,6 +65,13 @@ class SendNotificationJob implements ShouldQueue
 
     /** WhatsApp avec envoi de secours : essais ratés avant de basculer (~2 min). */
     private const FALLBACK_AFTER = 3;
+
+    /** Légende d'un fichier : WhatsApp la coupe à 1 024 caractères (marge gardée). */
+    private const CAPTION_MAX = 1000;
+
+    private const FILE_NOTE = 'Le document est joint à ce message.';
+
+    private const FILE_FOLLOWS = 'Le document vous est envoyé juste après ce message.';
 
     /** Vrai quand une partie de l'envoi est déjà faite (voir handleWhatsAppFile). */
     private bool $payloadChanged = false;
@@ -149,7 +157,8 @@ class SendNotificationJob implements ShouldQueue
 
     public function retryUntil(): \DateTimeInterface
     {
-        return now()->addHours(24);
+        // Envoi de masse (P3) : il peut attendre plusieurs créneaux journaliers.
+        return now()->addHours($this->priority() === WhatsAppFlow::P3 ? 168 : 24);
     }
 
     /** @return int[] */
@@ -261,7 +270,15 @@ class SendNotificationJob implements ShouldQueue
     {
         $p = $this->payload;
 
+        // Un seul envoi à la fois, au rythme de WhatsAppFlow (voir waitTurn()).
+        $turn = WhatsAppFlow::acquire($this->priority());
+        if (!$turn['lock']) {
+            $this->waitTurn($turn['wait']);
+            return;
+        }
+
         if (!$bridge->isConnected()) {
+            WhatsAppFlow::finish($turn['lock'], $this->priority(), 0, true);
             if (!$this->fallbackDue()) {
                 $this->retryLater('Bridge WhatsApp déconnecté');
             }
@@ -269,6 +286,7 @@ class SendNotificationJob implements ShouldQueue
         }
 
         $res = $bridge->sendDetailed($p['phone'], $p['message'], $p['context'] ?? '', $p['module'] ?? 'Demandes');
+        WhatsAppFlow::finish($turn['lock'], $this->priority(), $res['ok'] ? 1 : 0, $this->bridgeDown($res));
         $this->handleResult($res, 'WhatsApp');
     }
 
@@ -276,28 +294,44 @@ class SendNotificationJob implements ShouldQueue
     {
         $p = $this->payload;
 
+        $turn = WhatsAppFlow::acquire($this->priority());
+        if (!$turn['lock']) {
+            $this->waitTurn($turn['wait']);
+            return;
+        }
+
         if (!$bridge->isConnected()) {
+            WhatsAppFlow::finish($turn['lock'], $this->priority(), 0, true);
             $this->retryLater('Bridge WhatsApp déconnecté (fichier)');
             return;
         }
 
-        // Le texte part d'abord, en message à part, puis le fichier sans
-        // légende : le destinataire lit le message en entier (une légende est
-        // tronquée à 1 024 caractères) et avant le document.
+        // Un seul envoi : le message sert de légende au fichier, suivi d'une
+        // ligne qui signale clairement le document. Trop long pour une légende,
+        // il part juste avant, en message à part, puis le fichier.
         $message = trim((string) ($p['caption'] ?? ''));
+        $caption = '';
+        $sent = 0;
         if ($message !== '') {
-            $res = $bridge->sendDetailed($p['phone'], $message, $p['context'] ?? '', $p['module'] ?? 'Demandes');
-            if (!$res['ok']) {
-                $this->handleResult($res, 'WhatsApp (message du fichier)');
-                return;
-            }
-            Log::info('[SendNotificationJob] WhatsApp (message du fichier) envoyé', ['to' => $p['phone'], 'ctx' => $p['context'] ?? '']);
+            $withNote = $message . "\n\n" . self::FILE_NOTE;
+            if (mb_strlen($withNote) <= self::CAPTION_MAX) {
+                $caption = $withNote;
+            } else {
+                $res = $bridge->sendDetailed($p['phone'], $message . "\n\n" . self::FILE_FOLLOWS, $p['context'] ?? '', $p['module'] ?? 'Demandes');
+                if (!$res['ok']) {
+                    WhatsAppFlow::finish($turn['lock'], $this->priority(), 0, $this->bridgeDown($res));
+                    $this->handleResult($res, 'WhatsApp (message du fichier)');
+                    return;
+                }
+                $sent = 1;
+                Log::info('[SendNotificationJob] WhatsApp (message du fichier) envoyé', ['to' => $p['phone'], 'ctx' => $p['context'] ?? '']);
 
-            // Message parti : un nouvel essai ne concerne plus que le fichier
-            // (jamais de message en double).
-            unset($p['caption']);
-            $this->payload        = $p;
-            $this->payloadChanged = true;
+                // Message parti : un nouvel essai ne concerne plus que le
+                // fichier (jamais de message en double).
+                unset($p['caption']);
+                $this->payload = $p;
+                $this->payloadChanged = true;
+            }
         }
 
         $res = $bridge->sendFileDetailed(
@@ -305,14 +339,44 @@ class SendNotificationJob implements ShouldQueue
             $p['disk'] ?? 'public',
             $p['path'],
             $p['file_name'] ?? basename($p['path']),
-            '',
+            $caption,
             $p['context'] ?? '',
             $p['module'] ?? 'Demandes',
         );
+        WhatsAppFlow::finish($turn['lock'], $this->priority(), $sent + ($res['ok'] ? 1 : 0), $this->bridgeDown($res));
         $this->handleResult($res, 'WhatsApp (fichier)');
     }
 
     // ── Helpers ────────────────────────────────────────────────────────────────
+
+    /** Priorité WhatsApp du message (P1 par défaut, y compris les jobs déjà en file). */
+    private function priority(): int
+    {
+        return (int) ($this->payload['priority'] ?? WhatsAppFlow::P1);
+    }
+
+    /**
+     * Pas encore son tour (autre envoi en cours, cadence, plafond, pause ou
+     * créneau) : le message reprend sa place sur un créneau réservé, sans que
+     * cela compte comme un échec.
+     */
+    private function waitTurn(int $seconds): void
+    {
+        $delay = (int) ceil(WhatsAppFlow::reserveMs($this->priority(), max(1, $seconds) * 1000) / 1000);
+
+        if ($this->isImmediate() || $this->payloadChanged) {
+            static::queueRetry($this->channel, $this->payload, $delay);
+            return;
+        }
+
+        $this->release($delay);
+    }
+
+    /** @param array{ok: bool, retryable: bool, http: int, error: ?string} $res */
+    private function bridgeDown(array $res): bool
+    {
+        return !$res['ok'] && $res['retryable'];
+    }
 
     private function validEmail(mixed $email): bool
     {

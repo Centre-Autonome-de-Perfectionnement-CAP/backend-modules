@@ -10,6 +10,7 @@ use App\Modules\Stages\Services\ReportService;
 use App\Modules\Stages\Services\AttestationService;
 use App\Modules\Stages\Console\Commands\ProcessStageAttestations;
 use App\Modules\Stages\Console\Commands\ProcessStageChat;
+use App\Modules\Stages\Console\Commands\SendStageStaffDigest;
 use App\Modules\Stages\Services\AttendanceService;
 use App\Modules\Stages\Services\InternActivationService;
 use App\Modules\Stages\Services\InternAuthService;
@@ -103,7 +104,7 @@ class StagesServiceProvider extends ServiceProvider
         RateLimiter::for('stages-intern-chat', fn (Request $r) => Limit::perMinute(30)->by($intern($r)));
 
         if ($this->app->runningInConsole()) {
-            $this->commands([ProcessStageDeadlines::class, SyncStageWhatsAppGroup::class, ProcessStageActivations::class, ProcessStageReports::class, ProcessStageAttestations::class, ProcessStageChat::class]);
+            $this->commands([ProcessStageDeadlines::class, SyncStageWhatsAppGroup::class, ProcessStageActivations::class, ProcessStageReports::class, ProcessStageAttestations::class, ProcessStageChat::class, SendStageStaffDigest::class]);
         }
     }
 }

@@ -1,12 +1,12 @@
 /**
- * WhatsApp Bridge — Serveur Express (interne, jamais exposé à un navigateur)
+ * WhatsApp Bridge - Serveur Express (interne, jamais exposé à un navigateur)
  *
  * Expose :
  *   POST /send-message  → envoyer un message WhatsApp (protégé par clé API)
  *   GET  /status        → état de la connexion (protégé par clé API)
  *   DELETE /logout      → déconnecter et réinitialiser la session (protégé par clé API)
  *
- * MODIFIÉ (15/08/2026) — changements structurels majeurs :
+ * MODIFIÉ (15/08/2026) - changements structurels majeurs :
  *
  *   1. PLUS DE VUE : le dashboard HTML (public/) est supprimé. Le QR code
  *      passe exclusivement par Laravel (voir webhook ci-dessous), affiché
@@ -15,9 +15,9 @@
  *
  *   2. PLUS DE CORS NI DE SOCKET.IO : ce service n'est appelé QUE par
  *      Laravel, côté serveur, jamais par un navigateur. CORS n'a de sens
- *      que pour des requêtes cross-origin depuis un navigateur — supprimé.
+ *      que pour des requêtes cross-origin depuis un navigateur - supprimé.
  *      Socket.io n'a plus de consommateur (le frontend admin communique
- *      avec Laravel, qui poll ce service, pas l'inverse) — supprimé.
+ *      avec Laravel, qui poll ce service, pas l'inverse) - supprimé.
  *      Conséquence : moins de dépendances, moins de surface d'attaque,
  *      config plus simple.
  *
@@ -29,16 +29,16 @@
  *
  *   4. JOURNALISATION : chaque appel à /send-message ou /send-file crée
  *      une ligne dans wa_message_log (queued→sending→sent|failed), avec
- *      le module d'origine détecté automatiquement côté Laravel — lue
+ *      le module d'origine détecté automatiquement côté Laravel - lue
  *      ensuite par Laravel pour les onglets Messages/Statistiques/Retry,
  *      filtrable module par module.
  *
- *   5. ENVOI DE FICHIERS : POST /send-file (NOUVEAU, endpoint séparé —
+ *   5. ENVOI DE FICHIERS : POST /send-file (NOUVEAU, endpoint séparé -
  *      /send-message garde sa signature strictement inchangée). Reçoit une
- *      URL interne Laravel (fileUrl) que Baileys télécharge lui-même —
+ *      URL interne Laravel (fileUrl) que Baileys télécharge lui-même -
  *      pas de base64 volumineux à faire transiter.
  *
- * Signature de /send-message, /status, /logout INCHANGÉE — aucune
+ * Signature de /send-message, /status, /logout INCHANGÉE - aucune
  * régression pour WhatsAppBridgeClient.php côté Laravel.
  */
 import express from 'express';
@@ -91,7 +91,7 @@ const RATE_LIMIT_WINDOW = 60_000;
 // confondues. Au-delà (soumissions simultanées, transitions vers plusieurs
 // acteurs, pièces jointes…), le bridge répondait 429 et les messages étaient
 // perdus. Les appels authentifiés par la clé API (Laravel) ne sont donc plus
-// limités ici — le débit est déjà régulé par la queue Laravel. La limite reste
+// limités ici - le débit est déjà régulé par la queue Laravel. La limite reste
 // active si aucune clé API n'est configurée (mode dev).
 const rateLimit = (req, res, next) => {
     if (config.apiKey) {
@@ -109,7 +109,7 @@ const rateLimit = (req, res, next) => {
         return;
     }
     if (entry.count >= RATE_LIMIT_MAX) {
-        res.status(429).json({ success: false, error: 'Trop de requêtes — réessayez dans un moment' });
+        res.status(429).json({ success: false, error: 'Trop de requêtes - réessayez dans un moment' });
         return;
     }
     entry.count++;
@@ -122,10 +122,44 @@ setInterval(() => {
             rateLimitMap.delete(ip);
     }
 }, 5 * 60_000);
+// ─── File d'envoi unique (filet de sécurité) ─────────────────────────────────
+//
+// Tous les appelants (file Laravel ou appels directs) passent par ici : un
+// seul envoi vers WhatsApp à la fois, avec un écart minimal aléatoire entre
+// deux envois. Au-delà de SEND_QUEUE_MAX demandes en attente, le bridge
+// répond 429 (transitoire) : Laravel remet le message en file au lieu
+// d'attendre au-delà de son délai. La cadence fine reste gérée côté Laravel
+// (WhatsAppFlow).
+const SEND_GAP_MIN_MS = 1500;
+const SEND_GAP_MAX_MS = 3000;
+const SEND_QUEUE_MAX = 8;
+let sendChain = Promise.resolve();
+let sendPending = 0;
+let lastSendAt = 0;
+function sendSerial(task) {
+    if (sendPending >= SEND_QUEUE_MAX)
+        return null;
+    sendPending++;
+    const run = sendChain.then(async () => {
+        const gap = SEND_GAP_MIN_MS + Math.floor(Math.random() * (SEND_GAP_MAX_MS - SEND_GAP_MIN_MS));
+        const wait = lastSendAt + gap - Date.now();
+        if (wait > 0)
+            await new Promise((resolve) => setTimeout(resolve, wait));
+        try {
+            return await task();
+        }
+        finally {
+            lastSendAt = Date.now();
+            sendPending--;
+        }
+    });
+    sendChain = run.catch(() => undefined);
+    return run;
+}
 // ─── Relais webhook vers Laravel ───────────────────────────────────────────────
 /**
  * Notifie Laravel d'un changement d'état (qr, ready, logged_out, status_update).
- * Ne lève JAMAIS d'exception — un Laravel temporairement indisponible ne doit
+ * Ne lève JAMAIS d'exception - un Laravel temporairement indisponible ne doit
  * jamais faire planter ce process. Utilise fetch natif (Node 18+).
  */
 async function notifyLaravel(event, payload) {
@@ -224,7 +258,7 @@ app.post('/send-message', requireApiKey, rateLimit, async (req, res) => {
     }
     console.log(`[Bridge] Demande d'envoi vers : ${toTrimmed.substring(0, 8)}... (module: ${moduleStr ?? 'inconnu'})`);
     const cleanTo = toTrimmed.replace(/[+\s\-]/g, '');
-    // Journalisation systématique — créée AVANT la tentative d'envoi
+    // Journalisation systématique - créée AVANT la tentative d'envoi
     // pour que même un crash inattendu laisse une trace "sending" en base
     // plutôt qu'aucune trace du tout.
     let logId = null;
@@ -233,7 +267,7 @@ app.post('/send-message', requireApiKey, rateLimit, async (req, res) => {
     }
     catch (err) {
         // Un échec de journalisation ne doit pas empêcher l'envoi réel
-        console.error('[MessageStore] Échec création du log — envoi tenté quand même :', err);
+        console.error('[MessageStore] Échec création du log - envoi tenté quand même :', err);
     }
     try {
         const sock = waManager.getSocket();
@@ -243,14 +277,25 @@ app.post('/send-message', requireApiKey, rateLimit, async (req, res) => {
             res.status(503).json({ success: false, error: 'Service WhatsApp non initialisé' });
             return;
         }
-        const jid = await resolveJid(sock, cleanTo);
-        if (!jid) {
+        const outcome = sendSerial(async () => {
+            const jid = await resolveJid(sock, cleanTo);
+            if (!jid)
+                return false;
+            await waManager.sendMessage(jid, textTrimmed);
+            return true;
+        });
+        if (!outcome) {
+            if (logId)
+                await markMessageFailed(logId, "File d'envoi saturée");
+            res.status(429).json({ success: false, error: "File d'envoi saturée - nouvel essai plus tard" });
+            return;
+        }
+        if (!(await outcome)) {
             if (logId)
                 await markMessageFailed(logId, 'Numéro non enregistré sur WhatsApp');
             res.status(404).json({ success: false, error: 'Numéro non enregistré sur WhatsApp' });
             return;
         }
-        await waManager.sendMessage(jid, textTrimmed);
         if (logId)
             await markMessageSent(logId);
         res.json({ success: true });
@@ -298,7 +343,7 @@ app.post('/send-file', requireApiKey, rateLimit, async (req, res) => {
         });
     }
     catch (err) {
-        console.error('[MessageStore] Échec création du log (fichier) — envoi tenté quand même :', err);
+        console.error('[MessageStore] Échec création du log (fichier) - envoi tenté quand même :', err);
     }
     try {
         const sock = waManager.getSocket();
@@ -308,14 +353,25 @@ app.post('/send-file', requireApiKey, rateLimit, async (req, res) => {
             res.status(503).json({ success: false, error: 'Service WhatsApp non initialisé' });
             return;
         }
-        const jid = await resolveJid(sock, cleanTo);
-        if (!jid) {
+        const outcome = sendSerial(async () => {
+            const jid = await resolveJid(sock, cleanTo);
+            if (!jid)
+                return false;
+            await waManager.sendFileMessage(jid, { url: fileUrl, fileName, mimetype: mimeType, caption: captionStr });
+            return true;
+        });
+        if (!outcome) {
+            if (logId)
+                await markMessageFailed(logId, "File d'envoi saturée");
+            res.status(429).json({ success: false, error: "File d'envoi saturée - nouvel essai plus tard" });
+            return;
+        }
+        if (!(await outcome)) {
             if (logId)
                 await markMessageFailed(logId, 'Numéro non enregistré sur WhatsApp');
             res.status(404).json({ success: false, error: 'Numéro non enregistré sur WhatsApp' });
             return;
         }
-        await waManager.sendFileMessage(jid, { url: fileUrl, fileName, mimetype: mimeType, caption: captionStr });
         if (logId)
             await markMessageSent(logId);
         res.json({ success: true });
@@ -339,7 +395,7 @@ app.get('/status', requireApiKey, (_req, res) => {
 app.delete('/logout', requireApiKey, async (_req, res) => {
     try {
         await waManager.logout();
-        res.json({ success: true, message: 'Session supprimée — QR code requis au prochain démarrage' });
+        res.json({ success: true, message: 'Session supprimée - QR code requis au prochain démarrage' });
     }
     catch (error) {
         console.error('[Bridge] Erreur logout :', error);
@@ -551,7 +607,7 @@ app.post('/groups/leave', requireApiKey, rateLimit, async (req, res) => {
         groupError(res, error, 'Impossible de quitter le groupe');
     }
 });
-// ─── Route fallback — 404 propre ──────────────────────────────────────────────
+// ─── Route fallback - 404 propre ──────────────────────────────────────────────
 app.use((_req, res) => {
     res.status(404).json({ success: false, error: 'Route introuvable' });
 });
