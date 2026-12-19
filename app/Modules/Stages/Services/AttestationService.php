@@ -316,8 +316,7 @@ class AttestationService
     {
         $numero = $numero !== null ? (trim(preg_replace('/\s+/u', ' ', $numero)) ?: null) : null;
 
-        $first = false;
-        $a = DB::transaction(function () use ($a, $numero, $date, $by, &$first) {
+        $a = DB::transaction(function () use ($a, $numero, $date, $by) {
             $a = StageAttestation::with('stage')->whereKey($a->id)->lockForUpdate()->first();
             $this->assertStatus($a, ['a_imprimer', 'imprimee']);
             $docDate = $this->documentDate($a, $date);
@@ -341,19 +340,16 @@ class AttestationService
             return $a;
         });
 
-        if ($first) {
-            $this->sendReady($a);
-        }
 
         return $a;
     }
 
-    /** Prévenir à nouveau le stagiaire que son attestation imprimée l'attend au secrétariat. */
+    /** Attestation signée et prête : le stagiaire est prévenu (relance possible). Seul ce geste envoie « prête ». */
     public function notifyReady(StageAttestation $a, User $by): StageAttestation
     {
         $this->assertStatus($a, ['imprimee']);
         $this->sendReady($a);
-        $this->history($a->stage, 'attestation_notified', $by, 'Stagiaire prévenu à nouveau : attestation à retirer');
+        $this->history($a->stage, 'attestation_notified', $by, 'Stagiaire prévenu : attestation prête à retirer');
 
         return $a;
     }
