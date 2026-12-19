@@ -90,6 +90,19 @@ class StageAdminController extends Controller
         return $this->successResponse(app(StageIdentityService::class)->duplicateGroups());
     }
 
+    /** Le responsable garde un groupe détecté comme des personnes différentes. */
+    public function separateDuplicates(Request $request): JsonResponse
+    {
+        $data = $request->validate(['key' => ['required', 'string', 'max:500', 'regex:/^\d+(-\d+)+$/']]);
+        try {
+            app(StageIdentityService::class)->separate($data['key'], $request->user());
+        } catch (BusinessException $e) {
+            return $this->errorResponse($e->getMessage(), $e->getStatusCode(), $e->getErrorCode());
+        }
+
+        return $this->successResponse(null, 'Ces demandes sont gardées comme des personnes différentes.');
+    }
+
     /** Le responsable renseigne ou corrige le NPI d'un stagiaire. */
     public function updateNpi(Request $request, string $id): JsonResponse
     {

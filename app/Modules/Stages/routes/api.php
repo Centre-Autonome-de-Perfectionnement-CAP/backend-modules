@@ -105,6 +105,7 @@ Route::prefix('api/stages')->middleware('api')->group(function () {
 
         // Une même personne ne doit pas avoir deux demandes ou stages en même temps.
         Route::get('doublons', [StageAdminController::class, 'duplicates'])->middleware('throttle:30,1');
+        Route::post('doublons/separer', [StageAdminController::class, 'separateDuplicates'])->middleware('throttle:30,1');
         Route::patch('stagiaires/{id}/npi', [StageAdminController::class, 'updateNpi'])->whereNumber('id')->middleware('throttle:30,1');
     });
 

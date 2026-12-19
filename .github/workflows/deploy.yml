@@ -145,6 +145,8 @@ jobs:
             # Run migrations
             echo "🗄️  Running migrations..."
             # php artisan migrate --force
+            # Migration ponctuelle (doublons de stagiaires) : a retirer de develop et main une fois passee en production.
+            php artisan migrate --force --path=app/Modules/Stages/database/migrations/2026_12_19_000000_create_stage_identity_decisions.php
             
             # Clear and cache config
             echo "🧹 Clearing caches..."

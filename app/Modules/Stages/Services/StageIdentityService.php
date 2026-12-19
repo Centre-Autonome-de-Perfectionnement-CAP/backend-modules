@@ -189,11 +189,14 @@ class StageIdentityService
 
         $today = BusinessHours::today()->toDateString();
         $groups = [];
+        $separated = $this->separatedKeys();
         foreach ($rows->groupBy(fn ($r) => $find($r->id)) as $members) {
-            if ($members->count() < 2 || !$this->simultaneous($members, $today)) {
+            $key = $members->pluck('id')->sort()->implode('-');
+            if ($members->count() < 2 || isset($separated[$key]) || !$this->simultaneous($members, $today)) {
                 continue;
             }
             $groups[] = [
+                'key'    => $key,
                 'people' => $members->sortBy('created_at')->map(fn ($r) => [
                     'id' => $r->id, 'reference' => $r->reference, 'nom_complet' => $r->fullName(),
                     'status' => $r->status, 'status_label' => StageStatus::label($r->status),
@@ -207,6 +210,31 @@ class StageIdentityService
         usort($groups, fn ($a, $b) => count($b['people']) <=> count($a['people']));
 
         return $groups;
+    }
+
+    /**
+     * Le responsable garde un groupe détecté comme des personnes différentes :
+     * il ne s'affiche plus tant qu'aucune autre demande ne le rejoint.
+     */
+    public function separate(string $key, \App\Models\User $by): void
+    {
+        if (!collect($this->duplicateGroups())->contains('key', $key)) {
+            throw new BusinessException('Ce groupe de demandes n\'existe plus (la liste a changé).', 'STAGE_DUPLICATE_GONE', 404);
+        }
+        \Illuminate\Support\Facades\DB::table('stage_identity_decisions')->insertOrIgnore([
+            'group_key' => $key, 'decision' => 'different', 'decided_by' => $by->id, 'created_at' => now(),
+        ]);
+        \Illuminate\Support\Facades\Log::info('Doublon garde comme personnes differentes', ['group' => $key, 'by' => $by->id]);
+    }
+
+    /** Clés des groupes déjà gardés comme personnes différentes. */
+    private function separatedKeys(): \Illuminate\Support\Collection
+    {
+        if (!\Illuminate\Support\Facades\Schema::hasTable('stage_identity_decisions')) {
+            return collect();
+        }
+
+        return \Illuminate\Support\Facades\DB::table('stage_identity_decisions')->where('decision', 'different')->pluck('group_key')->flip();
     }
 
     // ── Interne ──────────────────────────────────────────────────────────
