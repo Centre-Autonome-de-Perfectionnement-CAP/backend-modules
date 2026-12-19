@@ -20,7 +20,7 @@ class AuthenticateIntern
     private const OPEN_AFTER_END = [
         'api/stagiaire/deconnexion',
         'api/stagiaire/demandes',
-        'api/stagiaire/demandes/*',
+        'api/stagiaire/demandes/*', 'api/stagiaire/nouvelle-demande',
         'api/stagiaire/attestation',
         'api/stagiaire/avis',
         'api/stagiaire/notation',

@@ -244,6 +244,9 @@ Route::prefix('api/stagiaire')->middleware('api')->group(function () {
         Route::patch('messages/{channel}/{message}', [StageChatController::class, 'update'])->where('channel', StageChatController::CHANNEL)->whereNumber('message')->middleware('throttle:stages-intern-chat');
         Route::get('messages/{channel}/fichiers/{file}', [StageChatController::class, 'file'])->where('channel', StageChatController::CHANNEL)->whereNumber('file');
         Route::get('moi', [InternSpaceController::class, 'me']);
+        Route::get('historique', [InternSpaceController::class, 'history']);
+        Route::get('nouvelle-demande', [InternSpaceController::class, 'newRequestInfo']);
+        Route::post('nouvelle-demande', [InternSpaceController::class, 'newRequest'])->middleware('throttle:stages-public-submit');
         Route::post('reglement', [InternSpaceController::class, 'acceptReglement']);
         Route::post('npi', [InternSpaceController::class, 'saveNpi'])->middleware('throttle:stages-intern-write');
         Route::post('empreinte/options', [InternSpaceController::class, 'webauthnRegisterOptions']);

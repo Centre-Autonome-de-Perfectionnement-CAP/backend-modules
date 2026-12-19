@@ -78,8 +78,14 @@ class StageRequestService
         try {
             foreach (self::FILE_KEYS as $key => $_label) {
                 $file = $files[$key];
-                $ext  = strtolower($file->guessExtension() ?: $file->getClientOriginalExtension() ?: 'bin');
-                $stored[$key] = $file->storeAs("stages/{$reference}/demande", "{$key}.{$ext}", self::DISK);
+                if (is_string($file)) {
+                    // Pièce déjà fournie lors d'un stage précédent (nouvelle demande depuis l'espace).
+                    $target = "stages/{$reference}/demande/{$key}." . (pathinfo($file, PATHINFO_EXTENSION) ?: 'bin');
+                    $stored[$key] = Storage::disk(self::DISK)->copy($file, $target) ? $target : false;
+                } else {
+                    $ext = strtolower($file->guessExtension() ?: $file->getClientOriginalExtension() ?: 'bin');
+                    $stored[$key] = $file->storeAs("stages/{$reference}/demande", "{$key}.{$ext}", self::DISK);
+                }
                 if (!$stored[$key]) {
                     throw new \RuntimeException("Enregistrement impossible : {$key}");
                 }

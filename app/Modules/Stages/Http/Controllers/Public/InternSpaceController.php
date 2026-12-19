@@ -677,6 +677,112 @@ class InternSpaceController extends Controller
         return $report;
     }
 
+    // ── Historique et nouvelle demande ─────────────────────────────────
+
+    /** Stages précédents de la même personne (même NPI), pour les cartes d'historique. */
+    public function history(Request $request): JsonResponse
+    {
+        $req = $this->account($request)->stage;
+        $rows = $req->npi
+            ? \App\Modules\Stages\Models\StageRequest::where('npi', $req->npi)->whereKeyNot($req->id)
+                ->orderByDesc('date_debut')->limit(20)->get(['id', 'reference', 'status', 'date_debut', 'date_fin', 'theme_souhaite', 'etablissement_origine'])
+            : collect();
+
+        return $this->successResponse($rows->map(fn ($r) => [
+            'reference' => $r->reference,
+            'statut'    => \App\Modules\Stages\Support\StageStatus::PUBLIC_LABELS[$r->status] ?? $r->status,
+            'date_debut' => $r->date_debut?->toDateString(),
+            'date_fin'   => $r->date_fin?->toDateString(),
+            'theme'      => $r->theme_souhaite,
+            'etablissement' => $r->etablissement_origine,
+        ])->values());
+    }
+
+    /**
+     * Pièces d'une nouvelle demande : ce qui est repris tel quel, ce qui est à confirmer,
+     * et ce qui est demandé à chaque fois.
+     */
+    public function newRequestInfo(Request $request): JsonResponse
+    {
+        $req = $this->account($request)->stage;
+
+        return $this->successResponse([
+            'ouvert'      => (bool) $this->settings->get('requests_open'),
+            'en_cours'    => StageIdentityService::isLive($req),
+            'repris'      => [
+                'civilite' => $req->civilite, 'nom' => $req->nom, 'prenoms' => $req->prenoms, 'npi' => $req->npi,
+                'date_naissance' => ($req->date_naissance ? substr((string) $req->date_naissance, 0, 10) : null), 'lieu_naissance' => $req->lieu_naissance,
+                'nationalite' => $req->nationalite, 'acte_naissance' => $this->previousFile($req, 'acte_naissance') !== null,
+            ],
+            'a_confirmer' => [
+                'email' => $req->email, 'telephone' => $req->whatsapp, 'etablissement_origine' => $req->etablissement_origine,
+                'filiere' => $req->filiere, 'cycle' => $req->cycle, 'annee_etude' => $req->annee_etude,
+            ],
+            'a_fournir'   => ['cv', 'lettre_motivation', 'date_debut_souhaitee', 'duree_stage', 'theme_souhaite', 'binome_reference', 'consentement'],
+        ]);
+    }
+
+    /** Nouvelle demande de stage par un ancien stagiaire : son identité est reprise, pas ressaisie. */
+    public function newRequest(Request $request): JsonResponse
+    {
+        $prev = $this->account($request)->stage;
+        $file = ['file', 'mimes:pdf,jpg,jpeg,png', 'max:' . UploadLimit::DEFAULT_KB];
+        $acte = $this->previousFile($prev, 'acte_naissance');
+        if (!$prev->npi) {
+            $request->merge(['npi' => StageIdentityService::cleanNpi($request->input('npi'))]);
+        }
+
+        $data = $request->validate([
+            'npi'                   => $prev->npi ? ['prohibited'] : ['required', 'digits:' . StageIdentityService::NPI_LENGTH],
+            'etablissement_origine' => ['required', 'string', 'max:150'],
+            'date_debut_souhaitee'  => ['nullable', 'date_format:Y-m-d', 'after_or_equal:' . BusinessHours::today()->toDateString()],
+            'theme_souhaite'        => ['nullable', 'string', 'max:200'],
+            'email'                 => ['required', 'email', 'max:254'],
+            'telephone'             => ['required', 'string', 'max:20', 'regex:/^\+?[0-9\s\-.]{8,20}$/'],
+            'duree_stage'           => ['required', 'string', 'max:60'],
+            'consentement'          => ['accepted'],
+            'binome_reference'      => ['nullable', 'string', 'max:20', 'regex:/^STG-[A-Z0-9]{6}$/i'],
+            'cv'                    => ['required', ...$file],
+            'lettre_motivation'     => ['required', ...$file],
+            'acte_naissance'        => [$acte ? 'nullable' : 'required', ...$file],
+        ] + \App\Modules\Stages\Support\StudyLevel::rules($request->all()), \App\Modules\Stages\Support\StudyLevel::MESSAGES + [
+            'consentement.accepted' => 'Vous devez accepter le traitement de vos données.',
+            'npi.required'          => 'Indiquez votre NPI.',
+            'telephone.regex'       => 'Numéro de téléphone invalide.',
+            'date_debut_souhaitee.after_or_equal' => 'La date de début ne peut pas être passée.',
+            '*.mimes'               => 'Format accepté : PDF, JPG ou PNG.',
+            '*.max'                 => 'Ce champ est trop long, ou ce fichier dépasse ' . UploadLimit::label() . '.',
+        ]);
+        foreach (['etablissement_origine', 'filiere', 'theme_souhaite', 'duree_stage'] as $k) {
+            if (isset($data[$k])) {
+                $data[$k] = trim(strip_tags((string) $data[$k]));
+            }
+        }
+
+        return $this->guard(function () use ($request, $prev, $data, $acte) {
+            $new = $this->stages->submit($data + [
+                'civilite' => $prev->civilite, 'nom' => $prev->nom, 'prenoms' => $prev->prenoms, 'npi' => $prev->npi,
+                'date_naissance' => ($prev->date_naissance ? substr((string) $prev->date_naissance, 0, 10) : null), 'lieu_naissance' => $prev->lieu_naissance,
+                'nationalite' => $prev->nationalite,
+            ], [
+                'cv'                => $request->file('cv'),
+                'lettre_motivation' => $request->file('lettre_motivation'),
+                'acte_naissance'    => $request->file('acte_naissance') ?? $acte,
+            ]);
+
+            return $this->successResponse(['reference' => $new->reference],
+                'Votre nouvelle demande de stage a bien été envoyée. Vous recevrez la réponse par WhatsApp et par email.', 201);
+        });
+    }
+
+    /** Pièce d'une demande précédente encore présente sur le disque (chemin), sinon null. */
+    private function previousFile(\App\Modules\Stages\Models\StageRequest $req, string $key): ?string
+    {
+        $path = $req->files[$key] ?? null;
+
+        return $path && Storage::disk(StageRequestService::DISK)->exists($path) ? $path : null;
+    }
+
     private function account(Request $request): StageInternAccount
     {
         return $request->attributes->get('intern');
