@@ -237,6 +237,8 @@ class InternSpaceController extends Controller
 
         return $this->successResponse([
             'reference'   => $req->reference,
+            // Stage terminé : espace en lecture seule (voir AuthenticateIntern).
+            'stage_termine' => !\App\Modules\Stages\Services\StageIdentityService::isLive($req),
             'npi_requis'  => !$req->npi && $req->activated_at,
             'nom_complet' => trim($req->civilite . ' ' . $req->fullName()),
             'terms'       => $this->stages->currentTerms($req) + [

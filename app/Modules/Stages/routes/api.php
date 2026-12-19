@@ -99,6 +99,7 @@ Route::prefix('api/stages')->middleware('api')->group(function () {
             Route::post('attestations-travail/{id}/valider', [WorkAttestationController::class, 'validateWork'])->whereNumber('id');
             Route::post('attestations-travail/{id}/renvoyer', [WorkAttestationController::class, 'resend'])->whereNumber('id');
             Route::post('attestations-travail/{id}/annuler', [WorkAttestationController::class, 'cancel'])->whereNumber('id');
+            Route::post('attestations-travail/{id}/rouvrir', [WorkAttestationController::class, 'reopen'])->whereNumber('id');
         });
         Route::get('exports/demandes', [DashboardController::class, 'exportDemandes'])->middleware('throttle:10,1');
 

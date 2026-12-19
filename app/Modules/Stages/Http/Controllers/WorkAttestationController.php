@@ -74,6 +74,15 @@ class WorkAttestationController extends Controller
             $this->work->present($this->work->cancel($this->work->find($id, false), trim(strip_tags($data['motif'])), $request->user())), 'Attestation annulée.'));
     }
 
+    public function reopen(Request $request, int $id): JsonResponse
+    {
+        $data = $request->validate(['motif' => ['required', 'string', 'min:5', 'max:1000']], ['motif.required' => 'Indiquez le motif.']);
+
+        return $this->guard(fn () => $this->successResponse(
+            $this->work->present($this->work->reopen($this->work->find($id, false), trim(strip_tags($data['motif'])), $request->user())),
+            'Attestation rouverte : vous pouvez la corriger puis la valider de nouveau.'));
+    }
+
     // ── Responsable et secrétariat ──────────────────────────────────────
 
     public function index(Request $request): JsonResponse

@@ -35,6 +35,9 @@ use Illuminate\Support\Facades\Schema;
  */
 class WorkAttestationService
 {
+    /** Statuts depuis lesquels le responsable peut rouvrir une attestation validée. */
+    public const REOPENABLE = ['a_imprimer', 'imprimee', 'prete'];
+
     public const TTL_DAYS = 7;
 
     public const STATUS_LABELS = [
@@ -147,6 +150,30 @@ class WorkAttestationService
 
             return $a;
         });
+    }
+
+    /**
+     * Réouverture par le responsable : une attestation validée revient « à
+     * valider » pour être corrigée, tant qu'elle n'a pas été remise. Le numéro
+     * est conservé ; une nouvelle validation régénère le contenu et la renvoie
+     * à l'impression. Le secrétariat est prévenu de ne pas remettre l'ancienne.
+     */
+    public function reopen(StageWorkAttestation $a, string $reason, User $by): StageWorkAttestation
+    {
+        $a = DB::transaction(function () use ($a, $reason, $by) {
+            $a = StageWorkAttestation::whereKey($a->id)->lockForUpdate()->first();
+            $this->assertStatus($a, self::REOPENABLE);
+            $from = $a->status;
+            $a->forceFill(['status' => 'a_valider'])->save();
+            Log::info('[Stages] Attestation de service fait rouverte', ['id' => $a->id, 'from' => $from, 'by' => $by->id, 'motif' => $reason]);
+
+            return $a;
+        });
+        $this->toSecretariat($a, 'Attestation de service fait rouverte',
+            "Le responsable a rouvert cette attestation pour la corriger. Ne remettez pas la version déjà imprimée : "
+            . "elle reviendra à imprimer après la nouvelle validation. Motif : {$reason}");
+
+        return $a;
     }
 
     /** Validation : tout est vérifié ; le contenu est figé, le secrétariat est prévenu. */
