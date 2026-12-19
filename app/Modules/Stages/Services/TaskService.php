@@ -88,12 +88,14 @@ class TaskService
         return $this->summaries($q->limit(300)->get());
     }
 
-    /** Travaux publiés, les plus récents d'abord. */
-    public function published(): Collection
+    /** Travaux publiés, les plus récents d'abord ; pour un stagiaire, ceux de sa vague. */
+    public function published(?StageRequest $viewer = null): Collection
     {
         $this->assertReady();
 
-        return $this->summaries(DB::table('stage_tasks')->whereNotNull('published_at')->orderByDesc('published_at')->limit(200)->get());
+        return $this->summaries(DB::table('stage_tasks')->whereNotNull('published_at')
+            ->when($viewer, fn ($q) => $q->whereIn('id', $this->waveTasks($viewer)))
+            ->orderByDesc('published_at')->limit(200)->get());
     }
 
     public function find(int $id): object
@@ -110,7 +112,24 @@ class TaskService
     /** Le stagiaire peut-il voir la tâche ? (la sienne, celle de son binôme, une invitation, ou un travail publié) */
     public function internCanSee(object $task, StageRequest $req): bool
     {
-        return $task->published_at !== null || $this->role($task, $req) !== null;
+        return $this->role($task, $req) !== null
+            || ($task->published_at !== null && $this->waveTasks($req)->where('m.task_id', $task->id)->exists());
+    }
+
+    /**
+     * Vague : tâches dont un titulaire a un stage qui croise celui de $viewer.
+     * Sans dates connues, aucune limite.
+     */
+    private function waveTasks(StageRequest $viewer): \Illuminate\Database\Query\Builder
+    {
+        $q = DB::table('stage_task_members as m')->where('m.role', self::OWNER)->select('m.task_id');
+        if (!$viewer->date_debut || !$viewer->date_fin) {
+            return $q;
+        }
+
+        return $q->join($viewer->getTable() . ' as r', 'r.id', '=', 'm.stage_request_id')
+            ->whereDate('r.date_debut', '<=', $viewer->date_fin->toDateString())
+            ->whereDate('r.date_fin', '>=', $viewer->date_debut->toDateString());
     }
 
     /** Rôle du stagiaire sur la tâche (null : aucun). */

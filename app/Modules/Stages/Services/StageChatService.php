@@ -128,8 +128,10 @@ class StageChatService
 
         $items = [];
         foreach ($channels as $ch) {
-            $last = DB::table('stage_chat_messages')->where('channel', $ch)->orderByDesc('id')->first();
+            $since = $this->since($ch, $who);
+            $last = DB::table('stage_chat_messages')->where('channel', $ch)->when($since, fn ($q) => $q->where('created_at', '>=', $since))->orderByDesc('id')->first();
             $unread = DB::table('stage_chat_messages')->where('channel', $ch)->where('id', '>', (int) ($reads[$ch] ?? 0))
+                ->when($since, fn ($q) => $q->where('created_at', '>=', $since))
                 ->where(fn ($q) => $q->where('sender_type', '!=', $who['type'])->orWhere('sender_id', '!=', $who['id']))->count();
             $names = $last ? $this->names(collect([$last])) : [];
             $items[] = $this->describe($ch, $who) + [
@@ -159,7 +161,8 @@ class StageChatService
     {
         $this->assertAccess($channel, $who);
 
-        $q = DB::table('stage_chat_messages')->where('channel', $channel);
+        $since = $this->since($channel, $who);
+        $q = DB::table('stage_chat_messages')->where('channel', $channel)->when($since, fn ($q) => $q->where('created_at', '>=', $since));
         if ($after) {
             $rows = $q->where('id', '>', $after)->orderBy('id')->limit(200)->get();
         } else {
@@ -302,7 +305,8 @@ class StageChatService
     {
         $this->assertAccess($channel, $who);
         $file = DB::table('stage_chat_files as f')->join('stage_chat_messages as m', 'm.id', '=', 'f.message_id')
-            ->where('m.channel', $channel)->where('f.id', $fileId)->first(['f.*']);
+            ->where('m.channel', $channel)->where('f.id', $fileId)
+            ->when($this->since($channel, $who), fn ($q, $since) => $q->where('m.created_at', '>=', $since))->first(['f.*']);
         if (!$file || !Storage::disk(self::DISK)->exists($file->path)) {
             throw new BusinessException('Ce fichier n\'est plus disponible (les messages s\'effacent après ' . self::KEEP_DAYS . ' jours).', 'STAGE_CHAT_FILE_GONE', 404);
         }
@@ -442,6 +446,20 @@ class StageChatService
     // ════════════════════════════════════════════════════════════════════
     // OUTILS
     // ════════════════════════════════════════════════════════════════════
+
+    /**
+     * Vague : dans la discussion générale, un stagiaire ne voit que les messages
+     * écrits depuis le début de son stage (null : pas de limite).
+     */
+    private function since(string $channel, array $who): ?string
+    {
+        if ($channel !== self::GENERAL || $who['type'] !== 'intern') {
+            return null;
+        }
+        $start = StageRequest::whereKey($who['id'])->value('date_debut');
+
+        return $start ? CarbonImmutable::parse($start)->startOfDay()->toDateTimeString() : null;
+    }
 
     private function isCurrent(StageRequest $req): bool
     {

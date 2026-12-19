@@ -85,9 +85,9 @@ class StageTaskController extends Controller
         }, 'Invitation retirée.');
     }
 
-    public function published(): JsonResponse
+    public function published(Request $request): JsonResponse
     {
-        return $this->guard(fn () => $this->tasks->published());
+        return $this->guard(fn () => $this->tasks->published($this->intern($request)));
     }
 
     public function show(Request $request, int $id): JsonResponse
