@@ -5,7 +5,8 @@ namespace App\Modules\Devoirs\Services;
 use App\Modules\Devoirs\Models\ModeleMessage;
 use App\Modules\Devoirs\Models\Notification as NotifLog;
 use App\Modules\Devoirs\Models\PreferenceNotification;
-use App\Modules\WhatsApp\Services\WhatsAppBridgeClient;
+use App\Modules\Core\Services\Notifier;
+use App\Modules\WhatsApp\Services\WhatsAppFlow;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Log;
 
@@ -24,7 +25,7 @@ class NotificationDispatcher
 {
     public function __construct(
         private readonly RegleParametreeService $regles,
-        private readonly WhatsAppBridgeClient $wa,
+        private readonly Notifier $notifier,
     ) {
     }
 
@@ -98,8 +99,12 @@ class NotificationDispatcher
         if (empty($dest['phone'])) {
             return;
         }
-        // Auto-détection module "Devoirs" par namespace (§ WhatsAppBridgeClient)
-        $this->wa->send($dest['phone'], $corps);
+        // File WhatsApp commune : messages étalés (P2), jamais en rafale,
+        // même pour une classe entière.
+        $this->notifier->whatsapp(
+            $dest['phone'], $corps, "devoirs:{$evenement}:{$dest['type']}:{$dest['id']}", 'Devoirs',
+            priority: WhatsAppFlow::P2,
+        );
     }
 
     private function envoyerEmail(array $dest, string $sujet, string $corps): void

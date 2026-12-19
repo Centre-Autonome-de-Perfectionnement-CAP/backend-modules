@@ -9,7 +9,7 @@ use App\Modules\Core\Services\WhatsAppBridgeClient;
  *
  * Adaptateur de haut niveau :
  *   - Expose les templates métier (soumission, rejet, prêt…)
- *   - Délègue l'envoi réel au WhatsAppBridgeClient (micro-service Node.js / Baileys)
+ *   - L'envoi passe par la file WhatsApp commune (Notifier, SendNotificationJob)
  *
  * REFONTE (v3) :
  *   - Suppression des séparateurs visuels (――――) dans tous les templates.
@@ -51,53 +51,6 @@ class WhatsAppService
     public function __construct(
         private WhatsAppBridgeClient $bridge,
     ) {}
-
-    // ── Envoi principal ───────────────────────────────────────────────────────
-
-    public function send(string $phone, string $message, string $context = ''): bool
-    {
-        return $this->bridge->send($phone, $message, $context);
-    }
-
-    /**
-     * Envoie un fichier WhatsApp (pièce jointe) - passthrough vers le bridge.
-     * Utilisé par ContactDemandeurService (message libre secrétaire → demandeur).
-     */
-    public function sendFile(
-        string $phone,
-        string $disk,
-        string $path,
-        string $fileName,
-        string $caption = '',
-        string $context = '',
-    ): bool {
-        return $this->bridge->sendFile($phone, $disk, $path, $fileName, $caption, $context);
-    }
-
-    /**
-     * Envoi qualifié (succès / échec transitoire / échec définitif) -
-     * utilisé par SendNotificationJob pour décider d'un retry.
-     *
-     * @return array{ok: bool, retryable: bool, http: int, error: ?string}
-     */
-    public function sendDetailed(string $phone, string $message, string $context = ''): array
-    {
-        return $this->bridge->sendDetailed($phone, $message, $context);
-    }
-
-    /**
-     * @return array{ok: bool, retryable: bool, http: int, error: ?string}
-     */
-    public function sendFileDetailed(
-        string $phone,
-        string $disk,
-        string $path,
-        string $fileName,
-        string $caption = '',
-        string $context = '',
-    ): array {
-        return $this->bridge->sendFileDetailed($phone, $disk, $path, $fileName, $caption, $context);
-    }
 
     public function normalizePhone(string $phone): ?string
     {

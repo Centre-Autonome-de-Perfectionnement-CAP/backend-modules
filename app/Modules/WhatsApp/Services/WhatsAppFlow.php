@@ -121,6 +121,42 @@ final class WhatsAppFlow
     }
 
     /**
+     * Envoi immédiat pour une action humaine qui attend le résultat (message
+     * du secrétariat, par exemple). Attend son tour au plus $maxWaitSeconds en
+     * respectant l'écart, les plafonds et le disjoncteur, puis envoie.
+     * Renvoie null si le tour n'est pas venu à temps : l'appelant met alors
+     * le message en file.
+     *
+     * @param  callable(): array{ok: bool, retryable: bool} $send
+     * @return array{ok: bool, retryable: bool}|null
+     */
+    public static function sendNow(callable $send, int $maxWaitSeconds = 20): ?array
+    {
+        $deadline = time() + max(0, $maxWaitSeconds);
+
+        while (true) {
+            $turn = self::acquire(self::P1);
+            if ($turn['lock'] !== null) {
+                break;
+            }
+            if (time() + $turn['wait'] > $deadline) {
+                return null;
+            }
+            sleep(max(1, $turn['wait']));
+        }
+
+        $res = ['ok' => false, 'retryable' => false];
+        try {
+            $res = $send();
+        } finally {
+            $ok = !empty($res['ok']);
+            self::finish($turn['lock'], self::P1, $ok ? 1 : 0, !$ok && !empty($res['retryable']));
+        }
+
+        return $res;
+    }
+
+    /**
      * Réserve un créneau futur (message programmé ou remis en attente) : les
      * messages en attente restent étalés et ne reviennent jamais tous en même
      * temps. Renvoie le délai en millisecondes.

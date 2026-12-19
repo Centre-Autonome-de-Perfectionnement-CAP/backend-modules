@@ -2,70 +2,20 @@
 
 namespace App\Modules\Attestation\Services;
 
-use App\Modules\Core\Services\WhatsAppBridgeClient;
-use Illuminate\Support\Facades\Log;
-
 /**
- * Service de notifications WhatsApp pour le module Attestation.
+ * Textes WhatsApp du module Attestation.
  *
- * Envoie des messages WhatsApp (via whatsapp-service) à l'étudiant ou aux
- * acteurs internes lorsqu'un document est généré ou mis à disposition.
+ * Aucun envoi direct au pont WhatsApp ici : l'envoi passe par la file
+ * commune (Notifier, SendNotificationJob). QuittanceController utilise
+ * quittanceMessage() comme légende du PDF de quittance.
  *
- * Règles :
- *  - Jamais bloquant : tout échec est absorbé silencieusement
- *  - Aucun emoji - mise en forme WhatsApp (*gras*, _italique_)
- *  - Le numéro est normalisé automatiquement (format béninois +229...)
- *
- * REFONTE (v2) - PÉRIMÈTRE RÉDUIT AU RÉELLEMENT UTILISÉ :
- *   Un audit du code appelant a montré que seule sendQuittanceNotification()
- *   est effectivement invoquée (depuis QuittanceController). Les méthodes
- *   sendSoumission(), sendDocumentGenere(), sendBulletinGenere() et
- *   sendBatchNotification() n'avaient aucun appelant dans le code fourni et
- *   ont été retirées de ce fichier pour ne pas maintenir du code mort.
- *   Si l'un de ces déclencheurs doit être branché à l'avenir (génération
- *   d'attestation, de bulletin, batch staff...), il faudra le réintroduire
- *   avec son véritable appelant.
- *
- *   Le message de sendQuittanceNotification() a été enrichi avec le nom de
- *   l'étudiant, disponible dans QuittanceController ($request->nomEtudiant),
- *   et ne comporte plus de séparateur visuel.
+ * Règles : aucun emoji, mise en forme WhatsApp (*gras*, _italique_).
  */
 class WhatsAppNotificationService
 {
     private const ETAB = 'CAP-EPAC';
 
-    public function __construct(
-        private WhatsAppBridgeClient $bridge,
-    ) {}
-
-    // ═════════════════════════════════════════════════════════════════════════
-    // NOTIFICATIONS ÉTUDIANT
-    // ═════════════════════════════════════════════════════════════════════════
-
-    /**
-     * Notification de quittance de paiement générée.
-     *
-     * @param  string  $phone           Numéro WhatsApp
-     * @param  string  $quittanceNumber Numéro de quittance
-     * @param  string  $reference       Référence de la demande
-     * @param  string  $nomEtudiant     Nom de l'étudiant (affiché dans le message)
-     */
-    public function sendQuittanceNotification(
-        string $phone,
-        string $quittanceNumber,
-        string $reference,
-        string $nomEtudiant,
-    ): bool {
-        if (empty($phone)) {
-            return false;
-        }
-
-        $message = $this->quittanceMessage($quittanceNumber, $reference, $nomEtudiant);
-
-        return $this->bridge->send($phone, $message, "attestation-quittance:{$quittanceNumber}");
-    }
-
-    /** Texte du message quittance (aussi utilisé comme légende du PDF envoyé en file). */
+    /** Texte du message quittance (légende du PDF envoyé par la file WhatsApp commune). */
     public function quittanceMessage(string $quittanceNumber, string $reference, string $nomEtudiant): string
     {
         return implode("\n\n", [

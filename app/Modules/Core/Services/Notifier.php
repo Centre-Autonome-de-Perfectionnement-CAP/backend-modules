@@ -169,7 +169,7 @@ class Notifier
             if (str_starts_with($channel, 'whatsapp')) {
                 // Priorité : masse → P3 ; programmé, tâche planifiée ou action
                 // d'un membre du personnel → P2 ; la personne vient d'agir → P1.
-                $byStaff = $priority === null && !$bulk && $at === null && $this->staffActing();
+                $byStaff = $priority === null && !$bulk && $at === null && $this->staffActing($payload['phone'] ?? null);
                 $priority ??= $bulk ? WhatsAppFlow::P3
                     : (($at !== null || $byStaff || app()->runningInConsole()) ? WhatsAppFlow::P2 : WhatsAppFlow::P1);
                 $payload['priority'] = $priority;
@@ -210,14 +210,25 @@ class Notifier
     }
 
     /** Un membre du personnel connecté vient d'agir (requête HTTP authentifiée). */
-    private function staffActing(): bool
+    private function staffActing(?string $phone = null): bool
     {
         if (app()->runningInConsole()) {
             return false;
         }
 
         try {
-            return auth()->user() instanceof \App\Models\User;
+            // Agents : personnel et enseignants. Les stagiaires (jeton propre),
+            // étudiants et visiteurs ne le sont pas : leurs messages sont P1.
+            $user = auth()->user();
+            if (!($user instanceof \App\Models\User || $user instanceof \App\Modules\RH\Models\Professor)) {
+                return false;
+            }
+
+            // Message à l'agent lui-même (suite de sa propre action) : immédiat.
+            $raw = $user->getAttributes();
+            $own = $this->bridge->normalizePhone((string) ($raw['phone'] ?? $raw['whatsapp'] ?? $raw['telephone'] ?? ''));
+
+            return !($own && $phone && $own === $this->bridge->normalizePhone($phone));
         } catch (\Throwable) {
             return false;
         }

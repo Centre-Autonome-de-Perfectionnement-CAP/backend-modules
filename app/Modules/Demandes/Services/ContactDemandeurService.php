@@ -135,6 +135,9 @@ class ContactDemandeurService
      */
     private const SYNC_BUDGET_SECONDS = 35;
 
+    /** Attente maximale du tour d'envoi WhatsApp pour le message lui-même. */
+    private const SYNC_WAIT_SECONDS = 20;
+
     /** @return array{attempted: bool, success: bool, queued: bool, reason: ?string} */
     private function sendWhatsAppNow(
         DocumentRequest $demande,
@@ -154,12 +157,27 @@ class ContactDemandeurService
             return $this->failed("WhatsApp du CAP déconnecté : le message n'est pas parti. Reconnectez WhatsApp puis renvoyez.");
         }
 
-        $res = $this->bridge->sendDetailed(
-            $phone,
-            $this->whatsApp->templateMessageSecretariat($nomDemandeur, $message, $secretaireName),
-            $context,
-            'Demandes',
+        $text = $this->whatsApp->templateMessageSecretariat($nomDemandeur, $message, $secretaireName);
+
+        // Flux WhatsApp commun : le message attend son tour (écart, plafonds,
+        // disjoncteur). Si le tour ne vient pas à temps, tout part en file.
+        $res = \App\Modules\WhatsApp\Services\WhatsAppFlow::sendNow(
+            fn () => $this->bridge->sendDetailed($phone, $text, $context, 'Demandes'),
+            self::SYNC_WAIT_SECONDS,
         );
+        if ($res === null) {
+            SendNotificationJob::send('whatsapp', ['phone' => $phone, 'message' => $text, 'context' => $context, 'module' => 'Demandes']);
+            foreach ($stored as $att) {
+                $this->queueAttachment($phone, $att, $demande->reference, $context);
+            }
+
+            return [
+                'attempted' => true,
+                'success'   => true,
+                'queued'    => true,
+                'reason'    => "WhatsApp très sollicité : le message part dans quelques instants (relance automatique en cas d'échec).",
+            ];
+        }
         if (!$res['ok']) {
             return $this->failed($this->explainWhatsAppError($res));
         }
@@ -169,18 +187,23 @@ class ContactDemandeurService
         $failed = []; $later = 0;
         foreach ($stored as $att) {
             if ((microtime(true) - $startedAt) >= self::SYNC_BUDGET_SECONDS) {
-                SendNotificationJob::send('whatsapp_file', [
-                    'phone' => $phone, 'disk' => 'public', 'path' => $att['path'], 'file_name' => $att['name'],
-                    'caption' => "_Pièce jointe du dossier {$demande->reference}_", 'context' => $context, 'module' => 'Demandes',
-                ]);
+                $this->queueAttachment($phone, $att, $demande->reference, $context);
                 $later++;
                 continue;
             }
 
-            $fileRes = $this->bridge->sendFileDetailed(
-                $phone, 'public', $att['path'], $att['name'],
-                "Pièce jointe - dossier {$demande->reference}", $context, 'Demandes',
+            $fileRes = \App\Modules\WhatsApp\Services\WhatsAppFlow::sendNow(
+                fn () => $this->bridge->sendFileDetailed(
+                    $phone, 'public', $att['path'], $att['name'],
+                    "Pièce jointe - dossier {$demande->reference}", $context, 'Demandes',
+                ),
+                max(0, self::SYNC_BUDGET_SECONDS - (int) (microtime(true) - $startedAt)),
             );
+            if ($fileRes === null) {
+                $this->queueAttachment($phone, $att, $demande->reference, $context);
+                $later++;
+                continue;
+            }
             if (!$fileRes['ok']) {
                 $failed[] = $att['name'];
             }
@@ -200,6 +223,15 @@ class ContactDemandeurService
             'queued'    => false,
             'reason'    => $notes ? implode(' ', $notes) : null,
         ];
+    }
+
+    /** Pièce jointe remise à la file WhatsApp commune (relance automatique). */
+    private function queueAttachment(string $phone, array $att, string $reference, string $context): void
+    {
+        SendNotificationJob::send('whatsapp_file', [
+            'phone' => $phone, 'disk' => 'public', 'path' => $att['path'], 'file_name' => $att['name'],
+            'caption' => "_Pièce jointe du dossier {$reference}_", 'context' => $context, 'module' => 'Demandes',
+        ]);
     }
 
     /** @return array{attempted: bool, success: bool, queued: bool, reason: ?string} */
