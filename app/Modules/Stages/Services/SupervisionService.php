@@ -44,7 +44,7 @@ class SupervisionService
             'current'      => $query->where('date_debut', '<=', $today)->where('date_fin', '>=', $today),
             'upcoming'     => $query->where('date_debut', '>', $today),
             'finished'     => $query->where('date_fin', '<', $today),
-            'mine'         => $query->whereIn('id', DB::table('stage_supervisions')->where('user_id', $viewer->id)->select('stage_request_id')),
+            'mine'         => $query->where('date_fin', '>=', $today)->whereIn('id', DB::table('stage_supervisions')->where('user_id', $viewer->id)->select('stage_request_id')),
             'unsupervised' => $query->where('date_fin', '>=', $today)->whereNotIn('id', DB::table('stage_supervisions')->select('stage_request_id')),
             default        => null,
         };
@@ -71,7 +71,7 @@ class SupervisionService
             'upcoming'     => $base()->where('date_debut', '>', $today)->count(),
             'finished'     => $base()->where('date_fin', '<', $today)->count(),
             'unsupervised' => $base()->where('date_fin', '>=', $today)->whereNotIn('id', DB::table('stage_supervisions')->select('stage_request_id'))->count(),
-            'mine'         => $base()->whereIn('id', DB::table('stage_supervisions')->where('user_id', $viewer->id)->select('stage_request_id'))->count(),
+            'mine'         => $base()->where('date_fin', '>=', $today)->whereIn('id', DB::table('stage_supervisions')->where('user_id', $viewer->id)->select('stage_request_id'))->count(),
             'all'          => $base()->count(),
         ];
     }

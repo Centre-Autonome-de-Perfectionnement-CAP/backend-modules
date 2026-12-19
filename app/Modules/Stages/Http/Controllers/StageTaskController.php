@@ -108,11 +108,16 @@ class StageTaskController extends Controller
             'due_date'         => ['nullable', 'date_format:Y-m-d'],
             'due_time'         => ['nullable', 'date_format:H:i'],
             'pour_binome'      => ['nullable', 'boolean'],
-            'stage_request_id' => [$intern ? 'prohibited' : 'required', 'integer'],
+            'stage_request_id' => [$intern ? 'prohibited' : 'nullable', 'integer'],
+            'pour_tous'        => [$intern ? 'prohibited' : 'nullable', 'boolean'],
         ], ['title.required' => 'Donnez un titre à la tâche.']);
 
         return $this->guard(function () use ($request, $data, $intern) {
-            $for = $intern ?? StageRequest::find($data['stage_request_id']);
+            if (!$intern && !empty($data['pour_tous'])) {
+                return ['created' => $this->tasks->createForAll($request->user(), $data['title'], $data['instructions'] ?? null,
+                    $data['due_date'] ?? null, $data['due_time'] ?? null)];
+            }
+            $for = $intern ?? (isset($data['stage_request_id']) ? StageRequest::find($data['stage_request_id']) : null);
             if (!$for) {
                 throw new BusinessException('Stagiaire introuvable.', 'STAGE_TASK_INTERN', 404);
             }

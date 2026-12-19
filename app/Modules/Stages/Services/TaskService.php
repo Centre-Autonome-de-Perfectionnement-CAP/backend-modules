@@ -288,6 +288,28 @@ class TaskService
         throw new BusinessException('Seuls le stagiaire titulaire et ses superviseurs peuvent inviter sur cette tâche.', 'STAGE_TASK_FORBIDDEN', 403);
     }
 
+    /**
+     * Même tâche pour chaque stagiaire en stage aujourd'hui : tous pour un responsable,
+     * ses stagiaires pour un superviseur. Chaque stagiaire reçoit sa propre tâche.
+     */
+    public function createForAll(User $staff, string $title, ?string $instructions, ?string $due, ?string $dueTime): int
+    {
+        $today = BusinessHours::today()->toDateString();
+        $targets = StageRequest::where('status', StageStatus::ACCEPTED)->whereNotNull('activated_at')
+            ->where('date_debut', '<=', $today)->where('date_fin', '>=', $today)
+            ->when(!StageAccess::isLead($staff), fn ($q) => $q->whereIn('id',
+                DB::table('stage_supervisions')->where('user_id', $staff->id)->select('stage_request_id')))
+            ->get();
+        if ($targets->isEmpty()) {
+            throw new BusinessException('Aucun stagiaire en stage à qui donner cette tâche.', 'STAGE_TASK_NOBODY', 422);
+        }
+        foreach ($targets as $req) {
+            $this->create($req, $title, $instructions, $due, false, $staff, $dueTime);
+        }
+
+        return $targets->count();
+    }
+
     /** Personnes qu'on peut inviter : stagiaires en stage (les siens d'abord pour un superviseur) et personnel des stages. */
     public function invitables(?StageRequest $intern, ?User $staff): array
     {
