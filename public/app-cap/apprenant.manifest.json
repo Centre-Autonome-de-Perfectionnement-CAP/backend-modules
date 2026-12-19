@@ -1,0 +1,23 @@
+{
+  "name": "CAP Devoirs — Espace Apprenant",
+  "short_name": "Devoirs CAP",
+  "description": "Consultez vos devoirs et déposez vos travaux depuis votre téléphone.",
+  "start_url": "/espace-apprenant/mes-devoirs",
+  "scope": "/espace-apprenant/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#1a3c5e",
+  "theme_color": "#1a3c5e",
+  "lang": "fr",
+  "icons": [
+    { "src": "/assets/img/logo.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/assets/img/logo.png", "sizes": "512x512", "type": "image/png" }
+  ],
+  "shortcuts": [
+    {
+      "name": "Mes devoirs",
+      "url": "/espace-apprenant/mes-devoirs",
+      "description": "Voir mes devoirs à venir"
+    }
+  ]
+}
