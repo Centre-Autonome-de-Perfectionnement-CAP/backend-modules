@@ -1,0 +1,1 @@
+import{r as m,ak as n,R as o,al as p,am as e}from"./index-CUbhTiaa.js";const s=m.forwardRef((a,r)=>{var{children:t,as:c="div",className:d}=a,l=n(a,["children","as","className"]);return o.createElement(c,Object.assign({className:p("card-header",d)},l,{ref:r}),t)});s.propTypes={as:e.elementType,children:e.node,className:e.string};s.displayName="CCardHeader";export{s as C};

@@ -15,6 +15,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -122,6 +123,9 @@ class WhatsAppAdminController extends Controller
     private const QUEUE_SCAN_MAX = 5000;
     private const QUEUE_LIST_MAX = 300;
 
+    /** Sauvegarde des lignes retirées du journal (créée par le nettoyage du 20/12/2026). */
+    private const LOG_BACKUP = 'wa_message_log_doublons';
+
     /**
      * Filtrable par statut, module et période (du / au, dates incluses,
      * date de mise en file du message).
@@ -132,7 +136,13 @@ class WhatsAppAdminController extends Controller
 
         $perPage = max(1, min((int) $request->query('per_page', 25), 100));
 
-        return response()->json($this->filtered($request->query())->orderByDesc('id')->paginate($perPage));
+        return response()->json(
+            $this->filtered($request->query())
+                ->select('wa_message_log.*')
+                ->selectRaw('DATE(COALESCE(queued_at, created_at)) as day')
+                ->orderByDesc('id')
+                ->paginate($perPage)
+        );
     }
 
     /** Nombre de messages par jour, mêmes filtres : sélection d'une journée entière. */
@@ -181,46 +191,17 @@ class WhatsAppAdminController extends Controller
     }
 
     /**
-     * Relance groupée des messages en échec : sélection (ids), journées
-     * entières (days) ou tout ce qui correspond aux filtres (all), avec les
-     * mêmes filtres module / période que la liste. Chaque message repart par
-     * la file, espacé au rythme de WhatsAppFlow (P2) : jamais tous d'un coup.
+     * Relance groupée des messages en échec (voir failedSelection()). Chaque
+     * message repart par la file, espacé au rythme de WhatsAppFlow (P2) :
+     * jamais tous d'un coup.
      */
     public function retryMany(Request $request): JsonResponse
     {
         $this->assertAdmin($request);
 
-        $data = $request->validate([
-            'ids'    => ['sometimes', 'array', 'max:' . self::RETRY_MAX],
-            'ids.*'  => ['integer', 'min:1'],
-            'days'   => ['sometimes', 'array', 'max:400'],
-            'days.*' => ['date_format:Y-m-d'],
-            'all'    => ['sometimes', 'boolean'],
-            'module' => ['nullable', 'string', 'max:100'],
-            'from'   => ['nullable', 'date_format:Y-m-d'],
-            'to'     => ['nullable', 'date_format:Y-m-d'],
-        ]);
-
-        $ids  = array_values(array_unique($data['ids'] ?? []));
-        $days = array_values(array_unique($data['days'] ?? []));
-        $all  = (bool) ($data['all'] ?? false);
-        if (!$all && !$ids && !$days) {
+        $query = $this->failedSelection($request);
+        if ($query === null) {
             return response()->json(['success' => false, 'error' => 'Aucun message sélectionné.'], 422);
-        }
-
-        $query = $this->filtered(['status' => 'failed'] + $data);
-        if (!$all) {
-            $query->where(function ($q) use ($ids, $days) {
-                if ($ids) {
-                    $q->orWhereIn('id', $ids);
-                }
-                if ($days) {
-                    $q->orWhereRaw(
-                        'DATE(COALESCE(queued_at, created_at)) IN (' . implode(',', array_fill(0, count($days), '?')) . ')',
-                        $days,
-                    );
-                }
-            });
         }
 
         $total = (clone $query)->count();
@@ -246,6 +227,86 @@ class WhatsAppAdminController extends Controller
             'reasons'   => collect($reasons)->map(fn ($n, $r) => ['reason' => $r, 'total' => $n])->values(),
             'remaining' => max(0, $total - self::RETRY_MAX),
         ]);
+    }
+
+    /**
+     * Suppression des messages en échec : même sélection que la relance
+     * groupée. Les lignes retirées sont d'abord copiées dans la table de
+     * sauvegarde du journal quand elle existe.
+     */
+    public function deleteMany(Request $request): JsonResponse
+    {
+        $this->assertAdmin($request);
+
+        $query = $this->failedSelection($request);
+        if ($query === null) {
+            return response()->json(['success' => false, 'error' => 'Aucun message sélectionné.'], 422);
+        }
+
+        $total = (clone $query)->count();
+        $ids = $query->orderBy('id')->limit(self::RETRY_MAX)->pluck('id')->all();
+        $deleted = 0;
+        foreach (array_chunk($ids, 500) as $chunk) {
+            DB::transaction(function () use ($chunk, &$deleted) {
+                if (Schema::hasTable(self::LOG_BACKUP)) {
+                    $list = implode(',', array_map('intval', $chunk));
+                    DB::statement('INSERT IGNORE INTO ' . self::LOG_BACKUP . " SELECT * FROM wa_message_log WHERE id IN ({$list})");
+                }
+                $deleted += WaMessageLog::query()->whereIn('id', $chunk)->where('status', 'failed')->delete();
+            });
+        }
+
+        Log::info('[WhatsApp] Messages en échec supprimés', ['by' => $request->user()?->id, 'deleted' => $deleted]);
+
+        return response()->json([
+            'success'   => true,
+            'deleted'   => $deleted,
+            'remaining' => max(0, $total - self::RETRY_MAX),
+        ]);
+    }
+
+    /**
+     * Messages en échec visés par une action groupée : sélection (ids),
+     * journées entières (days) ou tout ce qui correspond aux filtres (all),
+     * avec les mêmes filtres module / période que la liste. Null si rien
+     * n'est sélectionné.
+     */
+    private function failedSelection(Request $request): ?\Illuminate\Database\Eloquent\Builder
+    {
+        $data = $request->validate([
+            'ids'    => ['sometimes', 'array', 'max:' . self::RETRY_MAX],
+            'ids.*'  => ['integer', 'min:1'],
+            'days'   => ['sometimes', 'array', 'max:400'],
+            'days.*' => ['date_format:Y-m-d'],
+            'all'    => ['sometimes', 'boolean'],
+            'module' => ['nullable', 'string', 'max:100'],
+            'from'   => ['nullable', 'date_format:Y-m-d'],
+            'to'     => ['nullable', 'date_format:Y-m-d'],
+        ]);
+
+        $ids  = array_values(array_unique($data['ids'] ?? []));
+        $days = array_values(array_unique($data['days'] ?? []));
+        $all  = (bool) ($data['all'] ?? false);
+        if (!$all && !$ids && !$days) {
+            return null;
+        }
+
+        $query = $this->filtered(['status' => 'failed'] + $data);
+        if (!$all) {
+            $query->where(function ($q) use ($ids, $days) {
+                if ($ids) {
+                    $q->orWhereIn('id', $ids);
+                }
+                if ($days) {
+                    $q->orWhereRaw(
+                        'DATE(COALESCE(queued_at, created_at)) IN (' . implode(',', array_fill(0, count($days), '?')) . ')',
+                        $days,
+                    );
+                }
+            });
+        }
+
+        return $query;
     }
 
     /**
