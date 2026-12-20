@@ -14,6 +14,7 @@ class StageAttestation extends Model
     protected function casts(): array
     {
         return [
+            'notified_at' => 'datetime',
             'overrides'    => 'array',
             'content'      => 'array',
             'eligibility'  => 'array',

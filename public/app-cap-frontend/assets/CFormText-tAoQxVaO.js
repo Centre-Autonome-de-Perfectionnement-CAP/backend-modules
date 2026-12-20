@@ -1,1 +1,0 @@
-import{r as l,ak as n,R as p,al as i,am as e}from"./index-jMpv17Y5.js";const a=l.forwardRef((s,r)=>{var{children:t,as:m="div",className:o}=s,c=n(s,["children","as","className"]);return p.createElement(m,Object.assign({className:i("form-text",o)},c,{ref:r}),t)});a.propTypes={as:e.elementType,children:e.node,className:e.string};a.displayName="CFormText";export{a as C};

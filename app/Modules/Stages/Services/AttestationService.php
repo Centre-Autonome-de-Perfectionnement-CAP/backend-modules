@@ -348,6 +348,7 @@ class AttestationService
     public function notifyReady(StageAttestation $a, User $by): StageAttestation
     {
         $this->assertStatus($a, ['imprimee']);
+        $a->forceFill(['notified_at' => now()])->save();
         $this->sendReady($a);
         $this->history($a->stage, 'attestation_notified', $by, 'Stagiaire prévenu : attestation prête à retirer');
 
@@ -615,6 +616,7 @@ class AttestationService
             'validated_at' => $a->validated_at?->toIso8601String(),
             'validated_by' => $names[$a->validated_by] ?? null,
             'printed_at'   => $a->printed_at?->toIso8601String(),
+            'notified_at'   => $a->notified_at?->toIso8601String(),
             'printed_by'   => $names[$a->printed_by] ?? null,
             'delivered_on' => $a->delivered_on?->toDateString(),
             'delivered_by' => $names[$a->delivered_by] ?? null,
@@ -647,7 +649,10 @@ class AttestationService
             'eligibility' => collect($this->eligibility($req))->only(['taux', 'seuil', 'attendance_ok', 'final_validated', 'eligible', 'missing'])->all(),
             'items'       => $list->map(fn ($a) => [
                 'id' => $a->id, 'kind_label' => self::KIND_LABELS[$a->kind] ?? $a->kind,
-                'status' => $a->status, 'status_label' => self::PUBLIC_LABELS[$a->status] ?? $a->status,
+                'status' => $a->status, 'prete' => $a->status === 'imprimee' && $a->notified_at !== null,
+                'status_label' => $a->status === 'imprimee' && $a->notified_at === null
+                    ? 'Imprimée - en cours de signature'
+                    : (self::PUBLIC_LABELS[$a->status] ?? $a->status),
                 'numero' => in_array($a->status, ['imprimee', 'remise'], true) ? $a->numero : null,
                 'delivered_on' => $a->delivered_on?->toDateString(), 'created_at' => $a->created_at?->toIso8601String(),
             ])->values(),
