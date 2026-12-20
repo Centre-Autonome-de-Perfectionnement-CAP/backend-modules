@@ -2,13 +2,18 @@
 
 namespace App\Modules\WhatsApp\Http\Controllers;
 
+use App\Modules\Core\Jobs\SendNotificationJob;
 use App\Modules\WhatsApp\Models\WaMessageLog;
 use App\Modules\WhatsApp\Services\WhatsAppBridgeClient;
+use App\Modules\WhatsApp\Services\WhatsAppFlow;
 use App\Modules\WhatsApp\Services\WhatsAppProcessManager;
+use Illuminate\Contracts\Bus\Dispatcher;
 use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Routing\Controller;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -110,36 +115,44 @@ class WhatsAppAdminController extends Controller
 
     // ─── Onglets Messages envoyés / échoués ───────────────────────────────────
 
+    /** Relance groupée : nombre maximal de messages remis en file par appel. */
+    private const RETRY_MAX = 2000;
+
+    /** File d'attente : jobs lus au plus, et lignes renvoyées à l'écran. */
+    private const QUEUE_SCAN_MAX = 5000;
+    private const QUEUE_LIST_MAX = 300;
+
     /**
-     * Filtrable par statut ET par module (gestion "module par module" -
-     * ex: ne voir que les échecs venant de Finance, ou tout Demandes).
+     * Filtrable par statut, module et période (du / au, dates incluses,
+     * date de mise en file du message).
      */
     public function messages(Request $request): JsonResponse
     {
         $this->assertAdmin($request);
 
-        $status = $request->query('status'); // 'sent' | 'failed' | null (tous)
-        $module = $request->query('module'); // ex: 'Demandes' | null (tous)
-        $query  = WaMessageLog::query()->orderByDesc('id');
+        $perPage = max(1, min((int) $request->query('per_page', 25), 100));
 
-        if (in_array($status, ['queued', 'sending', 'sent', 'failed'], true)) {
-            $query->where('status', $status);
-        }
+        return response()->json($this->filtered($request->query())->orderByDesc('id')->paginate($perPage));
+    }
 
-        if ($module) {
-            $query->where('module', $module);
-        }
+    /** Nombre de messages par jour, mêmes filtres : sélection d'une journée entière. */
+    public function days(Request $request): JsonResponse
+    {
+        $this->assertAdmin($request);
 
-        $perPage = min((int) $request->query('per_page', 25), 100);
+        $rows = $this->filtered($request->query())
+            ->selectRaw('DATE(COALESCE(queued_at, created_at)) as day, COUNT(*) as total')
+            ->groupBy('day')
+            ->orderByDesc('day')
+            ->limit(400)
+            ->get();
 
-        return response()->json($query->paginate($perPage));
+        return response()->json($rows->map(fn ($r) => ['date' => (string) $r->day, 'total' => (int) $r->total])->values());
     }
 
     /**
      * Liste des modules distincts déjà présents dans le journal, avec
-     * compteur - alimente le filtre déroulant du frontend admin. Se
-     * remplit automatiquement au fil des envois, aucune config à faire
-     * quand un nouveau module commence à envoyer des WhatsApp.
+     * compteur - alimente le filtre déroulant du frontend admin.
      */
     public function modules(Request $request): JsonResponse
     {
@@ -154,66 +167,277 @@ class WhatsAppAdminController extends Controller
         return response()->json($modules);
     }
 
-    // ─── Onglet Retry ──────────────────────────────────────────────────────────
+    // ─── Relances ──────────────────────────────────────────────────────────────
 
-    /**
-     * Fonctionne pour les messages texte ET fichier : si le message
-     * échoué avait un fichier (file_disk/file_path renseignés), on
-     * régénère une URL fraîche et on renvoie via sendFile(), sinon send()
-     * classique.
-     */
+    /** Relance d'un message en échec : il repart par la file, en priorité P1. */
     public function retryMessage(Request $request, int $id): JsonResponse
     {
         $this->assertAdmin($request);
 
         $log = WaMessageLog::query()->findOrFail($id);
+        $error = $this->requeue($log, WhatsAppFlow::P1, false);
 
-        if ($log->status !== 'failed') {
-            return response()->json([
-                'success' => false,
-                'error'   => 'Seuls les messages en échec peuvent être relancés.',
-            ], 422);
-        }
+        return response()->json(['success' => $error === null, 'error' => $error, 'message' => $log->fresh()]);
+    }
 
-        $log->update(['status' => 'sending']);
+    /**
+     * Relance groupée des messages en échec : sélection (ids), journées
+     * entières (days) ou tout ce qui correspond aux filtres (all), avec les
+     * mêmes filtres module / période que la liste. Chaque message repart par
+     * la file, espacé au rythme de WhatsAppFlow (P2) : jamais tous d'un coup.
+     */
+    public function retryMany(Request $request): JsonResponse
+    {
+        $this->assertAdmin($request);
 
-        if ($log->file_disk && $log->file_path) {
-            $ok = $this->bridge->sendFile(
-                $log->recipient,
-                $log->file_disk,
-                $log->file_path,
-                $log->file_name ?? basename($log->file_path),
-                $log->message ?? '', // la légende avait été stockée comme "message"
-                $log->context ?? '',
-                $log->module,
-            );
-        } else {
-            $ok = $this->bridge->send($log->recipient, $log->message, $log->context ?? '', $log->module);
-        }
-
-        $log->update([
-            'status'     => $ok ? 'sent' : 'failed',
-            'attempts'   => $log->attempts + 1,
-            'sent_at'    => $ok ? now() : $log->sent_at,
-            'last_error' => $ok ? null : 'Échec du retry manuel (voir logs Laravel/Node)',
+        $data = $request->validate([
+            'ids'    => ['sometimes', 'array', 'max:' . self::RETRY_MAX],
+            'ids.*'  => ['integer', 'min:1'],
+            'days'   => ['sometimes', 'array', 'max:400'],
+            'days.*' => ['date_format:Y-m-d'],
+            'all'    => ['sometimes', 'boolean'],
+            'module' => ['nullable', 'string', 'max:100'],
+            'from'   => ['nullable', 'date_format:Y-m-d'],
+            'to'     => ['nullable', 'date_format:Y-m-d'],
         ]);
 
-        return response()->json(['success' => $ok, 'message' => $log->fresh()]);
+        $ids  = array_values(array_unique($data['ids'] ?? []));
+        $days = array_values(array_unique($data['days'] ?? []));
+        $all  = (bool) ($data['all'] ?? false);
+        if (!$all && !$ids && !$days) {
+            return response()->json(['success' => false, 'error' => 'Aucun message sélectionné.'], 422);
+        }
+
+        $query = $this->filtered(['status' => 'failed'] + $data);
+        if (!$all) {
+            $query->where(function ($q) use ($ids, $days) {
+                if ($ids) {
+                    $q->orWhereIn('id', $ids);
+                }
+                if ($days) {
+                    $q->orWhereRaw(
+                        'DATE(COALESCE(queued_at, created_at)) IN (' . implode(',', array_fill(0, count($days), '?')) . ')',
+                        $days,
+                    );
+                }
+            });
+        }
+
+        $total = (clone $query)->count();
+        $queued = 0;
+        $reasons = [];
+        foreach ($query->orderBy('id')->limit(self::RETRY_MAX)->get() as $log) {
+            $error = $this->requeue($log, WhatsAppFlow::P2, true);
+            if ($error === null) {
+                $queued++;
+            } else {
+                $reasons[$error] = ($reasons[$error] ?? 0) + 1;
+            }
+        }
+
+        Log::info('[WhatsApp] Relance groupée', [
+            'by' => $request->user()?->id, 'queued' => $queued, 'skipped' => array_sum($reasons),
+        ]);
+
+        return response()->json([
+            'success'   => true,
+            'queued'    => $queued,
+            'skipped'   => array_sum($reasons),
+            'reasons'   => collect($reasons)->map(fn ($n, $r) => ['reason' => $r, 'total' => $n])->values(),
+            'remaining' => max(0, $total - self::RETRY_MAX),
+        ]);
+    }
+
+    /**
+     * Remet un message en échec dans la file d'envoi. Le job réutilise sa
+     * ligne du journal (wa_log_id) : pas de doublon, et un message déjà parti
+     * n'est jamais renvoyé. Renvoie null si remis en file, sinon le motif.
+     */
+    private function requeue(WaMessageLog $log, int $priority, bool $spaced): ?string
+    {
+        if ($log->status !== 'failed') {
+            return "Ce message n'est plus en échec.";
+        }
+
+        $isFile = ($log->media_type ?? 'text') !== 'text';
+        if ($isFile) {
+            $missing = !$log->file_disk || !$log->file_path
+                ? "Document non conservé : ce message ne peut pas être renvoyé d'ici."
+                : (!Storage::disk($log->file_disk)->exists($log->file_path)
+                    ? 'Document introuvable sur le serveur : ce message ne peut pas être renvoyé.'
+                    : null);
+            if ($missing !== null) {
+                $log->update(['last_error' => $missing]);
+
+                return $missing;
+            }
+        }
+
+        // Réservation atomique : un double clic ne remet jamais le message deux fois en file.
+        $taken = WaMessageLog::query()->whereKey($log->id)->where('status', 'failed')
+            ->update(['status' => 'queued', 'last_error' => null, 'updated_at' => now()]);
+        if ($taken === 0) {
+            return 'Ce message est déjà en cours de renvoi.';
+        }
+
+        $payload = [
+            'phone'     => $log->recipient,
+            'context'   => $log->context ?? '',
+            'module'    => $log->module,
+            'priority'  => $priority,
+            'wa_log_id' => $log->id,
+        ];
+        $payload += $isFile
+            ? ['disk' => $log->file_disk, 'path' => $log->file_path,
+               'file_name' => $log->file_name ?: basename($log->file_path), 'caption' => $this->captionOf($log->message)]
+            : ['message' => $log->message];
+
+        try {
+            $job = new SendNotificationJob($isFile ? 'whatsapp_file' : 'whatsapp', $payload);
+            if ($spaced) {
+                $job->delay(now()->addMilliseconds(WhatsAppFlow::reserveMs($priority)));
+            }
+            app(Dispatcher::class)->dispatch($job);
+        } catch (\Throwable $e) {
+            $error = 'Remise en file impossible, réessayez plus tard.';
+            $log->update(['status' => 'failed', 'last_error' => $error]);
+            Log::error('[WhatsApp] Remise en file impossible', ['id' => $log->id, 'error' => $e->getMessage()]);
+
+            return $error;
+        }
+
+        return null;
+    }
+
+    /** Légende d'origine : la mention du document joint est rajoutée à l'envoi. */
+    private function captionOf(?string $message): string
+    {
+        $text = trim((string) $message);
+        $note = SendNotificationJob::FILE_NOTE;
+
+        return str_ends_with($text, $note) ? rtrim(mb_substr($text, 0, mb_strlen($text) - mb_strlen($note))) : $text;
+    }
+
+    /**
+     * Requête du journal filtrée : statut, module (« inconnu » = non
+     * renseigné) et période sur la date de mise en file.
+     */
+    private function filtered(array $f): \Illuminate\Database\Eloquent\Builder
+    {
+        $query = WaMessageLog::query();
+        if (in_array($f['status'] ?? null, ['queued', 'sending', 'sent', 'failed'], true)) {
+            $query->where('status', $f['status']);
+        }
+        $module = $f['module'] ?? null;
+        if (is_string($module) && $module !== '') {
+            $module === 'inconnu' ? $query->whereNull('module') : $query->where('module', $module);
+        }
+        foreach (['from' => '>=', 'to' => '<='] as $key => $op) {
+            $date = $f[$key] ?? null;
+            if (is_string($date) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) {
+                $query->whereRaw("DATE(COALESCE(queued_at, created_at)) {$op} ?", [$date]);
+            }
+        }
+
+        return $query;
+    }
+
+    // ─── File d'attente ────────────────────────────────────────────────────────
+
+    /**
+     * Messages WhatsApp réellement en attente dans la file Laravel, avec leur
+     * priorité : P1 la personne vient d'agir, P2 action d'un agent ou du
+     * système (et relances), P3 envoi de masse.
+     */
+    public function queue(Request $request): JsonResponse
+    {
+        $this->assertAdmin($request);
+
+        $items = $this->pendingJobs();
+        $counts = ['p1' => 0, 'p2' => 0, 'p3' => 0];
+        foreach ($items as $item) {
+            $counts['p' . $item['priority']]++;
+        }
+        $priority = (int) $request->query('priority', 0);
+        if (in_array($priority, [1, 2, 3], true)) {
+            $items = array_values(array_filter($items, fn ($i) => $i['priority'] === $priority));
+        }
+
+        return response()->json([
+            'counts'    => $counts,
+            'total'     => array_sum($counts),
+            'items'     => array_slice($items, 0, self::QUEUE_LIST_MAX),
+            'truncated' => count($items) > self::QUEUE_LIST_MAX,
+        ]);
+    }
+
+    /** @return array<int, array<string, mixed>> */
+    private function pendingJobs(): array
+    {
+        $rows = DB::table(config('queue.connections.database.table', 'jobs'))
+            ->where('payload', 'like', '%SendNotificationJob%')
+            ->orderBy('available_at')
+            ->orderBy('id')
+            ->limit(self::QUEUE_SCAN_MAX)
+            ->get(['id', 'payload', 'attempts', 'reserved_at', 'available_at', 'created_at']);
+
+        $items = [];
+        foreach ($rows as $row) {
+            $job = SendNotificationJob::fromQueuePayload((string) $row->payload);
+            if (!$job || !str_starts_with($job->channel, 'whatsapp')) {
+                continue;
+            }
+            $p = $job->payload;
+            $isFile = $job->channel === 'whatsapp_file';
+            $priority = (int) ($p['priority'] ?? WhatsAppFlow::P1);
+            $items[] = [
+                'id'           => (int) $row->id,
+                'priority'     => in_array($priority, [1, 2, 3], true) ? $priority : WhatsAppFlow::P1,
+                'recipient'    => (string) ($p['phone'] ?? ''),
+                'module'       => $p['module'] ?? null,
+                'context'      => $p['context'] ?? null,
+                'message'      => (string) ($isFile ? ($p['caption'] ?? '') : ($p['message'] ?? '')),
+                'file_name'    => $isFile ? ($p['file_name'] ?? null) : null,
+                'is_retry'     => !empty($p['wa_log_id']),
+                'attempts'     => (int) $row->attempts,
+                'sending'      => $row->reserved_at !== null,
+                'available_at' => Carbon::createFromTimestamp((int) $row->available_at)->toIso8601String(),
+                'created_at'   => Carbon::createFromTimestamp((int) $row->created_at)->toIso8601String(),
+            ];
+        }
+
+        return $items;
     }
 
     // ─── Onglet Statistiques ───────────────────────────────────────────────────
 
+    /**
+     * Chiffres réels : un message = une ligne du journal (les nouveaux essais
+     * mettent à jour la même ligne) ; « En file » = messages réellement en
+     * attente dans la file Laravel.
+     */
     public function stats(Request $request): JsonResponse
     {
         $this->assertAdmin($request);
 
+        $byPriority = ['p1' => 0, 'p2' => 0, 'p3' => 0];
+        foreach ($this->pendingJobs() as $item) {
+            $byPriority['p' . $item['priority']]++;
+        }
+        $queued  = array_sum($byPriority);
+        $sending = WaMessageLog::where('status', 'sending')->count();
+        $sent    = WaMessageLog::where('status', 'sent')->count();
+        $failed  = WaMessageLog::where('status', 'failed')->count();
+
         return response()->json([
-            'queued'    => WaMessageLog::where('status', 'queued')->count(),
-            'sending'   => WaMessageLog::where('status', 'sending')->count(),
-            'sent'      => WaMessageLog::where('status', 'sent')->count(),
-            'failed'    => WaMessageLog::where('status', 'failed')->count(),
-            'total'     => WaMessageLog::count(),
-            'by_module' => WaMessageLog::query()
+            'queued'      => $queued,
+            'sending'     => $sending,
+            'sent'        => $sent,
+            'failed'      => $failed,
+            'total'       => $queued + $sending + $sent + $failed,
+            'by_priority' => $byPriority,
+            'by_module'   => WaMessageLog::query()
+                ->whereIn('status', ['sent', 'failed'])
                 ->selectRaw('COALESCE(module, "inconnu") as module')
                 ->selectRaw('SUM(CASE WHEN status = "sent" THEN 1 ELSE 0 END) as sent')
                 ->selectRaw('SUM(CASE WHEN status = "failed" THEN 1 ELSE 0 END) as failed')
@@ -247,6 +471,11 @@ class WhatsAppAdminController extends Controller
 
         $event   = $request->input('event');
         $payload = $request->input('payload', []);
+
+        if ($event === 'ready') {
+            // Reconnecté : les messages en attente repartent sans attendre la fin de la pause.
+            WhatsAppFlow::resume();
+        }
 
         match ($event) {
             'qr' => Cache::put(self::CACHE_QR, $payload['qr'] ?? null, self::CACHE_QR_TTL),

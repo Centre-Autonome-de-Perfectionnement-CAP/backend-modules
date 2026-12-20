@@ -46,7 +46,7 @@ import { WhatsAppManager } from './whatsapp.js';
 import qrcode from 'qrcode';
 import { config } from './config.js';
 import { assertDbConnection } from './db/connection.js';
-import { createMessageLog, markMessageSent, markMessageFailed } from './db/messageStore.js';
+import { openMessageLog, markMessageSent, markMessageFailed } from './db/messageStore.js';
 // ─── Validation de la configuration au démarrage ─────────────────────────────
 // (la validation stricte des variables requises est déjà faite dans config.ts,
 //  qui process.exit(1) si quelque chose d'essentiel manque)
@@ -233,9 +233,13 @@ async function resolveJid(sock, cleanTo) {
     }
     return null;
 }
+/** Identifiant de ligne du journal transmis par Laravel (nouvel essai). */
+function positiveId(value) {
+    return typeof value === 'number' && Number.isInteger(value) && value > 0 ? value : null;
+}
 // ─── REST : POST /send-message ────────────────────────────────────────────────
 app.post('/send-message', requireApiKey, rateLimit, async (req, res) => {
-    const { to, text, context, module } = req.body;
+    const { to, text, context, module, logId: logIdRaw } = req.body;
     if (typeof to !== 'string' || typeof text !== 'string') {
         res.status(400).json({ success: false, error: 'Paramètres invalides : to et text doivent être des chaînes' });
         return;
@@ -263,7 +267,12 @@ app.post('/send-message', requireApiKey, rateLimit, async (req, res) => {
     // plutôt qu'aucune trace du tout.
     let logId = null;
     try {
-        logId = await createMessageLog({ recipient: cleanTo, message: textTrimmed, context: contextStr, module: moduleStr });
+        const opened = await openMessageLog(positiveId(logIdRaw), { recipient: cleanTo, message: textTrimmed, context: contextStr, module: moduleStr });
+        if (opened.alreadySent) {
+            res.json({ success: true, logId: opened.logId, alreadySent: true });
+            return;
+        }
+        logId = opened.logId;
     }
     catch (err) {
         // Un échec de journalisation ne doit pas empêcher l'envoi réel
@@ -274,7 +283,7 @@ app.post('/send-message', requireApiKey, rateLimit, async (req, res) => {
         if (!sock) {
             if (logId)
                 await markMessageFailed(logId, 'Service WhatsApp non initialisé');
-            res.status(503).json({ success: false, error: 'Service WhatsApp non initialisé' });
+            res.status(503).json({ success: false, error: 'Service WhatsApp non initialisé', logId });
             return;
         }
         const outcome = sendSerial(async () => {
@@ -287,18 +296,18 @@ app.post('/send-message', requireApiKey, rateLimit, async (req, res) => {
         if (!outcome) {
             if (logId)
                 await markMessageFailed(logId, "File d'envoi saturée");
-            res.status(429).json({ success: false, error: "File d'envoi saturée - nouvel essai plus tard" });
+            res.status(429).json({ success: false, error: "File d'envoi saturée - nouvel essai plus tard", logId });
             return;
         }
         if (!(await outcome)) {
             if (logId)
                 await markMessageFailed(logId, 'Numéro non enregistré sur WhatsApp');
-            res.status(404).json({ success: false, error: 'Numéro non enregistré sur WhatsApp' });
+            res.status(404).json({ success: false, error: 'Numéro non enregistré sur WhatsApp', logId });
             return;
         }
         if (logId)
             await markMessageSent(logId);
-        res.json({ success: true });
+        res.json({ success: true, logId });
     }
     catch (error) {
         const message = error instanceof Error ? error.message : 'Erreur interne';
@@ -308,12 +317,13 @@ app.post('/send-message', requireApiKey, rateLimit, async (req, res) => {
         res.status(500).json({
             success: false,
             error: config.isProd ? 'Erreur lors de l\'envoi du message' : message,
+            logId,
         });
     }
 });
 // ─── REST : POST /send-file (NOUVEAU) ──────────────────────────────────────────
 app.post('/send-file', requireApiKey, rateLimit, async (req, res) => {
-    const { to, fileUrl, fileName, mimeType, caption, context, module, fileDisk, filePath } = req.body;
+    const { to, fileUrl, fileName, mimeType, caption, context, module, fileDisk, filePath, logId: logIdRaw } = req.body;
     if (typeof to !== 'string' || typeof fileUrl !== 'string' || typeof fileName !== 'string' || typeof mimeType !== 'string') {
         res.status(400).json({ success: false, error: 'Paramètres invalides : to, fileUrl, fileName, mimeType sont requis' });
         return;
@@ -331,7 +341,7 @@ app.post('/send-file', requireApiKey, rateLimit, async (req, res) => {
     const mediaType = mimeType.startsWith('image/') ? 'image' : 'document';
     let logId = null;
     try {
-        logId = await createMessageLog({
+        const opened = await openMessageLog(positiveId(logIdRaw), {
             recipient: cleanTo,
             message: captionStr,
             context: contextStr,
@@ -341,6 +351,11 @@ app.post('/send-file', requireApiKey, rateLimit, async (req, res) => {
             fileDisk: typeof fileDisk === 'string' ? fileDisk : null,
             filePath: typeof filePath === 'string' ? filePath : null,
         });
+        if (opened.alreadySent) {
+            res.json({ success: true, logId: opened.logId, alreadySent: true });
+            return;
+        }
+        logId = opened.logId;
     }
     catch (err) {
         console.error('[MessageStore] Échec création du log (fichier) - envoi tenté quand même :', err);
@@ -350,7 +365,7 @@ app.post('/send-file', requireApiKey, rateLimit, async (req, res) => {
         if (!sock) {
             if (logId)
                 await markMessageFailed(logId, 'Service WhatsApp non initialisé');
-            res.status(503).json({ success: false, error: 'Service WhatsApp non initialisé' });
+            res.status(503).json({ success: false, error: 'Service WhatsApp non initialisé', logId });
             return;
         }
         const outcome = sendSerial(async () => {
@@ -363,18 +378,18 @@ app.post('/send-file', requireApiKey, rateLimit, async (req, res) => {
         if (!outcome) {
             if (logId)
                 await markMessageFailed(logId, "File d'envoi saturée");
-            res.status(429).json({ success: false, error: "File d'envoi saturée - nouvel essai plus tard" });
+            res.status(429).json({ success: false, error: "File d'envoi saturée - nouvel essai plus tard", logId });
             return;
         }
         if (!(await outcome)) {
             if (logId)
                 await markMessageFailed(logId, 'Numéro non enregistré sur WhatsApp');
-            res.status(404).json({ success: false, error: 'Numéro non enregistré sur WhatsApp' });
+            res.status(404).json({ success: false, error: 'Numéro non enregistré sur WhatsApp', logId });
             return;
         }
         if (logId)
             await markMessageSent(logId);
-        res.json({ success: true });
+        res.json({ success: true, logId });
     }
     catch (error) {
         const message = error instanceof Error ? error.message : 'Erreur interne';
@@ -384,6 +399,7 @@ app.post('/send-file', requireApiKey, rateLimit, async (req, res) => {
         res.status(500).json({
             success: false,
             error: config.isProd ? 'Erreur lors de l\'envoi du fichier' : message,
+            logId,
         });
     }
 });

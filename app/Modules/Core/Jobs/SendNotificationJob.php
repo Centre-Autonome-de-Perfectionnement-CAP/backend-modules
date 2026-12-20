@@ -3,6 +3,7 @@
 namespace App\Modules\Core\Jobs;
 
 use App\Modules\WhatsApp\Services\WhatsAppBridgeClient;
+use App\Modules\WhatsApp\Models\WaMessageLog;
 use App\Modules\WhatsApp\Services\WhatsAppFlow;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -69,7 +70,7 @@ class SendNotificationJob implements ShouldQueue
     /** Légende d'un fichier : WhatsApp la coupe à 1 024 caractères (marge gardée). */
     private const CAPTION_MAX = 1000;
 
-    private const FILE_NOTE = 'Le document est joint à ce message.';
+    public const FILE_NOTE = 'Le document est joint à ce message.';
 
     private const FILE_FOLLOWS = 'Le document vous est envoyé juste après ce message.';
 
@@ -285,7 +286,8 @@ class SendNotificationJob implements ShouldQueue
             return;
         }
 
-        $res = $bridge->sendDetailed($p['phone'], $p['message'], $p['context'] ?? '', $p['module'] ?? 'Demandes');
+        $res = $bridge->sendDetailed($p['phone'], $p['message'], $p['context'] ?? '', $p['module'] ?? 'Demandes', $this->logId());
+        $this->rememberLog($res);
         WhatsAppFlow::finish($turn['lock'], $this->priority(), $res['ok'] ? 1 : 0, $this->bridgeDown($res));
         $this->handleResult($res, 'WhatsApp');
     }
@@ -342,12 +344,107 @@ class SendNotificationJob implements ShouldQueue
             $caption,
             $p['context'] ?? '',
             $p['module'] ?? 'Demandes',
+            $this->logId(),
         );
+        $this->rememberLog($res);
         WhatsAppFlow::finish($turn['lock'], $this->priority(), $sent + ($res['ok'] ? 1 : 0), $this->bridgeDown($res));
         $this->handleResult($res, 'WhatsApp (fichier)');
     }
 
     // ── Helpers ────────────────────────────────────────────────────────────────
+
+    /**
+     * Job lu depuis la file (tables jobs / failed_jobs) sans l'exécuter :
+     * affichage de la file d'attente et reprise des messages abandonnés.
+     */
+    public static function fromQueuePayload(string $payload): ?self
+    {
+        $command = json_decode($payload, true)['data']['command'] ?? null;
+        if (!is_string($command) || !str_contains($command, 'SendNotificationJob')) {
+            return null;
+        }
+        try {
+            $job = unserialize($command, ['allowed_classes' => [
+                self::class,
+                \App\Modules\Demandes\Jobs\SendNotificationJob::class,
+            ]]);
+        } catch (\Throwable) {
+            return null;
+        }
+
+        return $job instanceof self ? $job : null;
+    }
+
+    /** Ligne du journal WhatsApp du message (une seule, même après plusieurs essais). */
+    private function logId(): ?int
+    {
+        $id = $this->payload['wa_log_id'] ?? null;
+
+        return is_int($id) && $id > 0 ? $id : null;
+    }
+
+    /** Retient la ligne créée au premier essai : les essais suivants la mettent à jour. */
+    private function rememberLog(array $res): void
+    {
+        if ($this->logId() === null && !empty($res['log_id'])) {
+            $this->payload['wa_log_id'] = (int) $res['log_id'];
+            $this->payloadChanged = true;
+        }
+    }
+
+    /**
+     * WhatsApp non parti (échec définitif ou délai dépassé) : le message
+     * figure dans « Messages échoués », même si le pont n'a jamais été
+     * joint, pour pouvoir être relancé.
+     */
+    private function recordFailure(string $error): void
+    {
+        if (!str_starts_with($this->channel, 'whatsapp')) {
+            return;
+        }
+        try {
+            $values = ['status' => 'failed', 'last_error' => mb_substr($error, 0, 2000)];
+            $log = $this->logId() ? WaMessageLog::query()->find($this->logId()) : null;
+            if ($log) {
+                if ($log->status !== 'sent') {
+                    $log->update($values);
+                }
+                return;
+            }
+            $p = $this->payload;
+            $isFile = $this->channel === 'whatsapp_file';
+            $phone = (string) ($p['phone'] ?? '');
+            $normalized = app(WhatsAppBridgeClient::class)->normalizePhone($phone);
+            $log = WaMessageLog::query()->create($values + [
+                'recipient'  => $normalized ? ltrim($normalized, '+') : $phone,
+                'message'    => (string) ($isFile ? ($p['caption'] ?? '') : ($p['message'] ?? '')),
+                'context'    => $p['context'] ?? null,
+                'module'     => $p['module'] ?? null,
+                'file_name'  => $isFile ? ($p['file_name'] ?? basename((string) ($p['path'] ?? ''))) : null,
+                'media_type' => $isFile ? 'document' : 'text',
+                'file_disk'  => $isFile ? ($p['disk'] ?? 'public') : null,
+                'file_path'  => $isFile ? ($p['path'] ?? null) : null,
+                'attempts'   => max(1, (int) $this->attempts()),
+                'queued_at'  => now(),
+            ]);
+            $this->payload['wa_log_id'] = $log->id;
+        } catch (\Throwable $e) {
+            Log::warning('[SendNotificationJob] Échec WhatsApp non journalisé', ['error' => $e->getMessage()]);
+        }
+    }
+
+    /** Nouvel essai prévu : le message reste « en file », pas « échoué ». */
+    private function markPending(): void
+    {
+        if (!str_starts_with($this->channel, 'whatsapp') || $this->logId() === null) {
+            return;
+        }
+        try {
+            WaMessageLog::query()->whereKey($this->logId())->where('status', 'failed')->update(['status' => 'queued']);
+        } catch (\Throwable $e) {
+            Log::warning('[SendNotificationJob] Statut WhatsApp non mis à jour', ['error' => $e->getMessage()]);
+        }
+    }
 
     /** Priorité WhatsApp du message (P1 par défaut, y compris les jobs déjà en file). */
     private function priority(): int
@@ -372,7 +469,7 @@ class SendNotificationJob implements ShouldQueue
         $this->release($delay);
     }
 
-    /** @param array{ok: bool, retryable: bool, http: int, error: ?string} $res */
+    /** @param array{ok: bool, retryable: bool, http: int, error: ?string, log_id: ?int} $res */
     private function bridgeDown(array $res): bool
     {
         return !$res['ok'] && $res['retryable'];
@@ -389,7 +486,7 @@ class SendNotificationJob implements ShouldQueue
         return array_values(array_filter($cc, fn ($e) => $this->validEmail($e)));
     }
 
-    /** @param array{ok: bool, retryable: bool, http: int, error: ?string} $res */
+    /** @param array{ok: bool, retryable: bool, http: int, error: ?string, log_id: ?int} $res */
     private function handleResult(array $res, string $label): void
     {
         $p = $this->payload;
@@ -410,6 +507,7 @@ class SendNotificationJob implements ShouldQueue
             'to' => $p['phone'] ?? null, 'ctx' => $p['context'] ?? '',
             'http' => $res['http'], 'error' => $res['error'],
         ]);
+        $this->recordFailure((string) $res['error']);
         $this->sendFallback();
     }
 
@@ -425,6 +523,7 @@ class SendNotificationJob implements ShouldQueue
         }
         $tries = (int) ($this->payload['wa_tries'] ?? 0) + 1;
         if ($tries >= self::FALLBACK_AFTER) {
+            $this->recordFailure('WhatsApp non parti après plusieurs essais : envoi de secours effectué');
             $this->sendFallback();
 
             return true;
@@ -458,6 +557,7 @@ class SendNotificationJob implements ShouldQueue
 
     private function retryLater(string $reason): void
     {
+        $this->markPending();
         $attempt = max(1, $this->attempts());
         $delay   = self::BACKOFF[min($attempt - 1, count(self::BACKOFF) - 1)];
 
@@ -484,6 +584,7 @@ class SendNotificationJob implements ShouldQueue
 
     public function failed(?\Throwable $e): void
     {
+        $this->recordFailure("Abandonné : WhatsApp indisponible pendant tout le délai d'envoi");
         $this->sendFallback();
 
         Log::error('[SendNotificationJob] Notification abandonnée', [

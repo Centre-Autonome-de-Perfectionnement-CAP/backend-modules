@@ -1,0 +1,1 @@
+import{r as t,ak as p,R as c,al as d,am as i}from"./index-CmSGlJQi.js";const a=t.forwardRef((s,r)=>{var{className:e}=s,o=p(s,["className"]);return c.createElement("hr",Object.assign({className:d("dropdown-divider",e)},o,{ref:r}))});a.propTypes={className:i.string};a.displayName="CDropdownDivider";export{a as C};

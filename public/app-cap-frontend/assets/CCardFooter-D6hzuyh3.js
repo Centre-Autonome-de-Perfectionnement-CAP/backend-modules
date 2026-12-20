@@ -1,1 +1,0 @@
-import{r as l,ak as d,R as m,al as n,am as e}from"./index-CSwzI9p-.js";const r=l.forwardRef((a,s)=>{var{children:t,className:o}=a,c=d(a,["children","className"]);return m.createElement("div",Object.assign({className:n("card-footer",o)},c,{ref:s}),t)});r.propTypes={children:e.node,className:e.string};r.displayName="CCardFooter";export{r as C};

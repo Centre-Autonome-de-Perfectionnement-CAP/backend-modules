@@ -25,6 +25,9 @@ Route::prefix('whatsapp')->group(function () {
         Route::delete('/session', [WhatsAppAdminController::class, 'destroySession']);
         Route::get('/messages', [WhatsAppAdminController::class, 'messages']);
         Route::get('/messages/modules', [WhatsAppAdminController::class, 'modules']);
+        Route::get('/messages/days', [WhatsAppAdminController::class, 'days']);
+        Route::post('/messages/retry', [WhatsAppAdminController::class, 'retryMany']);
+        Route::get('/queue', [WhatsAppAdminController::class, 'queue']);
         Route::post('/messages/{id}/retry', [WhatsAppAdminController::class, 'retryMessage']);
         Route::get('/stats', [WhatsAppAdminController::class, 'stats']);
     });

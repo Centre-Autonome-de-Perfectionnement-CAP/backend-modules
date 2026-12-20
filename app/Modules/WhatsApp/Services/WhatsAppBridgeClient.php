@@ -111,9 +111,9 @@ class WhatsAppBridgeClient
      *   - retryable = false → échec définitif (numéro invalide, numéro absent de
      *                          WhatsApp, requête rejetée 400) : inutile de retenter.
      *
-     * @return array{ok: bool, retryable: bool, http: int, error: ?string}
+     * @return array{ok: bool, retryable: bool, http: int, error: ?string, log_id: ?int}
      */
-    public function sendDetailed(string $phone, string $message, string $context = '', ?string $module = null): array
+    public function sendDetailed(string $phone, string $message, string $context = '', ?string $module = null, ?int $logId = null): array
     {
         $normalized = $this->normalizePhone($phone);
         $module   ??= $this->detectCallingModule();
@@ -135,7 +135,7 @@ class WhatsAppBridgeClient
             'text'    => $message,
             'context' => $context,
             'module'  => $module, // détecté automatiquement, journalisé par le Node
-        ], $this->timeout, $cleanTo, $context);
+        ] + ($logId ? ['logId' => $logId] : []), $this->timeout, $cleanTo, $context);
     }
 
     // ─── Envoi de fichier (document ou image) ──────────────────────────────────
@@ -172,7 +172,7 @@ class WhatsAppBridgeClient
     /**
      * Variante de sendFile() qui qualifie l'échec (voir sendDetailed()).
      *
-     * @return array{ok: bool, retryable: bool, http: int, error: ?string}
+     * @return array{ok: bool, retryable: bool, http: int, error: ?string, log_id: ?int}
      */
     public function sendFileDetailed(
         string $phone,
@@ -182,6 +182,7 @@ class WhatsAppBridgeClient
         string $caption = '',
         string $context = '',
         ?string $module = null,
+        ?int    $logId = null,
     ): array {
         $normalized = $this->normalizePhone($phone);
         $module   ??= $this->detectCallingModule();
@@ -218,13 +219,13 @@ class WhatsAppBridgeClient
             // RETRY admin puisse régénérer une URL fraîche à tout moment.
             'fileDisk'  => $disk,
             'filePath'  => $path,
-        ], max($this->timeout, 60), $cleanTo, $context);
+        ] + ($logId ? ['logId' => $logId] : []), max($this->timeout, 60), $cleanTo, $context);
     }
 
     /**
      * Appel HTTP commun vers le bridge Node (texte et fichier).
      *
-     * @return array{ok: bool, retryable: bool, http: int, error: ?string}
+     * @return array{ok: bool, retryable: bool, http: int, error: ?string, log_id: ?int}
      */
     private function postToBridge(string $endpoint, array $body, int $timeout, string $cleanTo, string $context): array
     {
@@ -264,6 +265,8 @@ class WhatsAppBridgeClient
 
             $response = json_decode($result, true);
             $error    = is_array($response) ? ($response['error'] ?? null) : null;
+            // Ligne du journal du message : les essais suivants la réutilisent.
+            $logIdOut = is_array($response) && is_int($response['logId'] ?? null) ? $response['logId'] : null;
 
             if ($httpCode >= 200 && $httpCode < 300 && !empty($response['success'])) {
                 Log::info('[WhatsApp] Envoi accepté par le bridge', [
@@ -271,7 +274,7 @@ class WhatsAppBridgeClient
                     'to'       => $cleanTo,
                     'context'  => $context,
                 ]);
-                return $this->result(true, false, $httpCode, null);
+                return $this->result(true, false, $httpCode, null, $logIdOut);
             }
 
             if ($httpCode === 401) {
@@ -293,7 +296,7 @@ class WhatsAppBridgeClient
             // définitifs. Tout le reste (401 config, 429, 5xx, 503) est transitoire.
             $retryable = !in_array($httpCode, [400, 404, 413, 422], true);
 
-            return $this->result(false, $retryable, $httpCode, $error ?? "HTTP {$httpCode}");
+            return $this->result(false, $retryable, $httpCode, $error ?? "HTTP {$httpCode}", $logIdOut);
 
         } catch (\Throwable $e) {
             Log::error('[WhatsApp] Échec exceptionnel du bridge', [
@@ -306,11 +309,11 @@ class WhatsAppBridgeClient
     }
 
     /**
-     * @return array{ok: bool, retryable: bool, http: int, error: ?string}
+     * @return array{ok: bool, retryable: bool, http: int, error: ?string, log_id: ?int}
      */
-    private function result(bool $ok, bool $retryable, int $http, ?string $error): array
+    private function result(bool $ok, bool $retryable, int $http, ?string $error, ?int $logId = null): array
     {
-        return ['ok' => $ok, 'retryable' => $retryable, 'http' => $http, 'error' => $error];
+        return ['ok' => $ok, 'retryable' => $retryable, 'http' => $http, 'error' => $error, 'log_id' => $logId];
     }
 
     /**

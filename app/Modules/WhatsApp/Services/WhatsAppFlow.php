@@ -181,6 +181,21 @@ final class WhatsAppFlow
     }
 
     /**
+     * WhatsApp vient de se reconnecter : la pause du disjoncteur est levée
+     * tout de suite ; la reprise reste progressive (25 %, 50 %, puis 100 %).
+     */
+    public static function resume(): void
+    {
+        try {
+            Cache::forget('wa-flow:paused-until');
+            Cache::put('wa-flow:ramp-step', 0, now()->addDay());
+            Cache::put('wa-flow:streak', 0, now()->addDay());
+        } catch (\Throwable $e) {
+            Log::warning('[WhatsAppFlow] Reprise après reconnexion non enregistrée', ['error' => $e->getMessage()]);
+        }
+    }
+
+    /**
      * Heures de début du créneau des envois de masse : les heures où les
      * actions des personnes (P1) ont été les plus rares ces derniers jours.
      *
