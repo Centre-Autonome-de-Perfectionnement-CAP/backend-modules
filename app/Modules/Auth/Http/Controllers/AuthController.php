@@ -79,7 +79,7 @@ class AuthController extends Controller{
             } catch (\Throwable) {}
 
             return $this->errorResponse(
-                'Ce compte est réservé au portail d\'administration (/services/login).',
+                'Ce compte est réservé au portail d\'administration.',
                 403,
                 'ADMIN_ACCOUNT_NOT_ALLOWED'
             );
@@ -92,7 +92,7 @@ class AuthController extends Controller{
             } catch (\Throwable) {}
 
             return $this->errorResponse(
-                'Ce compte est réservé au portail d\'administration (/services/login).',
+                'Ce compte est réservé au portail d\'administration.',
                 403,
                 'ADMIN_ACCOUNT_NOT_ALLOWED'
             );
