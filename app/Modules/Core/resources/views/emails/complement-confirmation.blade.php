@@ -4,7 +4,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Complément de dossier reçu - {{ $reference ?? '—' }}</title>
+  <title>Complément de dossier reçu - {{ $reference ?? '-' }}</title>
   <style>
     * { margin:0; padding:0; box-sizing:border-box; }
     body { font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Oxygen,Ubuntu,Cantarell,'Open Sans','Helvetica Neue',sans-serif; background:#f4f6f8; color:#1a1a2e; font-size:15px; line-height:1.6; }
@@ -39,7 +39,7 @@
       <div class="info-card">
         <div class="info-row">
           <div class="info-label">Référence</div>
-          <div class="info-value"><span class="ref-badge">{{ $reference ?? '—' }}</span></div>
+          <div class="info-value"><span class="ref-badge">{{ $reference ?? '-' }}</span></div>
         </div>
         <div class="info-row" style="flex-direction:column; margin-top:16px;">
           <div class="info-label" style="margin-bottom:8px;">Pièces reçues</div>

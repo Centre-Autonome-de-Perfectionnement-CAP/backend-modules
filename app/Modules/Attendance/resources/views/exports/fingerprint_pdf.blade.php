@@ -126,7 +126,7 @@
                 <td>{{ $index + 1 }}</td>
                 <td>{{ $s->matricule ?? 'N/A' }}</td>
                 <td class="c-nom">{{ $s->name }}</td>
-                <td>{{ $s->phone ?? '—' }}</td>
+                <td>{{ $s->phone ?? '-' }}</td>
                 <td>
                     @if(isset($s->fingerprint) && $s->fingerprint)
                         <span class="status-ok">Enregistrée</span>

@@ -1,4 +1,4 @@
-# Baileys vendorisé — notes de provenance
+# Baileys vendorisé - notes de provenance
 
 ## Provenance
 
@@ -9,7 +9,7 @@
   "version": "7.0.0-rc11"`).
 - Structurellement identique au dépôt public à cette version (Socket/,
   Signal/, Utils/, WABinary/, WAM/, WAUSync/, Defaults/, WAProto/ déjà
-  généré). **Je n'ai pas de diff contre l'upstream** — si votre fork
+  généré). **Je n'ai pas de diff contre l'upstream** - si votre fork
   contient des patches maison, je ne peux pas garantir qu'ils sont
   préservés ou identifiables ; seul ce qui a été uploadé est vendorisé ici.
 - `__tests__/` et `Example/` retirés (inutiles en prod, allègent le module).
@@ -35,7 +35,7 @@ Dans le sandbox où j'ai construit cette livraison :
    compilé (pas un stub) → **0 erreur**.
 
 Ce qui n'a **pas** pu être validé ici : une connexion WhatsApp réelle
-(scan de QR code, envoi de message effectif) — impossible sans un vrai
+(scan de QR code, envoi de message effectif) - impossible sans un vrai
 compte WhatsApp et un accès réseau vers les serveurs WhatsApp depuis ce
 sandbox. La compilation et le chargement du module sont vérifiés ; le
 comportement runtime complet reste à tester chez vous.
@@ -50,10 +50,10 @@ src/WABinary/generic-utils.ts(116,3): error TS2322: Type '... | BinaryNode | ...
 
 - `link-preview-js` est une dépendance **peer optionnelle** dans le
   `package.json` upstream (`peerDependenciesMeta.link-preview-js.optional:
-  true`) — normal qu'elle manque, on ne génère pas d'aperçus de lien pour
+  true`) - normal qu'elle manque, on ne génère pas d'aperçus de lien pour
   de simples notifications texte. Non installée intentionnellement.
 - Les deux autres sont des erreurs de type mineures dans le code Baileys
-  lui-même (pas dans notre intégration) — la compilation aboutit quand
+  lui-même (pas dans notre intégration) - la compilation aboutit quand
   même (`noEmitOnError: false`), le comportement runtime n'est pas affecté
   pour l'usage qu'on en fait (envoi de texte simple).
 
@@ -67,10 +67,10 @@ npm run build
 ```
 
 `vendor/baileys/lib/` n'est **pas livré dans ce zip** (artefact de build,
-généré à chaque déploiement comme le reste) — mais son contenu a été
+généré à chaque déploiement comme le reste) - mais son contenu a été
 vérifié une fois localement (section ci-dessus) avant d'être retiré.
 
-## Dépendance native — point d'attention déploiement
+## Dépendance native - point d'attention déploiement
 
 `whatsapp-rust-bridge` est un module Rust précompilé récupéré via npm.
 Vérifiez que votre serveur de production a un accès réseau à npm au moment

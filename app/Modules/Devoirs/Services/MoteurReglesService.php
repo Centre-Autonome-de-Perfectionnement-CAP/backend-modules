@@ -126,7 +126,7 @@ class MoteurReglesService
             }
         }
 
-        // Surveillants : disponibilité + plafond (blocage à l'affectation — §10.1)
+        // Surveillants : disponibilité + plafond (blocage à l'affectation - §10.1)
         foreach ($devoir->surveillances()->whereNotIn('statut', ['empechement', 'remplacee', 'liberee'])->get() as $surv) {
             if (!$this->conflits->agentDisponible($surv->agent_id, $surv->agent_type, $date, $debut, $fin, $devoir->id)) {
                 $r->blocage('surveillant_indisponible', 'Un surveillant affecté n\'est pas disponible à ce créneau.');
@@ -136,7 +136,7 @@ class MoteurReglesService
             }
         }
 
-        // Nombre requis de surveillants (SUR-01) — alerte si insuffisant à la publication
+        // Nombre requis de surveillants (SUR-01) - alerte si insuffisant à la publication
         $requis = (int) ceil($devoir->effectifTotal() / max(1, $this->regles->entier('ratio_surveillants')));
         $actifs = $devoir->surveillances()->whereNotIn('statut', ['empechement', 'remplacee', 'liberee'])->count();
         if ($actifs < $requis) {

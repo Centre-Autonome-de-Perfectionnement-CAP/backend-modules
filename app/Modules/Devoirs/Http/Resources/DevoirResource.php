@@ -25,7 +25,7 @@ class DevoirResource extends JsonResource
             'motif_refus'       => $this->motif_refus,
             'session_commune'   => $this->session_commune,
 
-            // Snapshots figés à la validation (INT-03) — sinon lecture directe des sources
+            // Snapshots figés à la validation (INT-03) - sinon lecture directe des sources
             'matiere'           => [
                 'id' => $this->matiere_id,
                 'libelle' => $this->matiere_libelle

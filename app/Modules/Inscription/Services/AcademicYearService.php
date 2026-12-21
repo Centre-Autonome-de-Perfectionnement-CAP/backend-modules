@@ -310,7 +310,7 @@ class AcademicYearService
     /**
      * Récupérer les années académiques pour un département spécifique.
      * Retourne toutes les années ayant des périodes de soumission configurées
-     * pour ce département — actives, passées ou futures.
+     * pour ce département - actives, passées ou futures.
      * Le candidat voit ainsi l'année pour laquelle il postule réellement,
      * indépendamment de la date courante (un dossier 2026-2027 soumis en
      * juin 2026 ne doit pas être classé en 2025-2026 faute de période active).

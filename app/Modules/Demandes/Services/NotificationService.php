@@ -310,7 +310,7 @@ class NotificationService
         array   $vars,
         ?string $whatsappEtudiant = null,
     ): void {
-        $reference  = $vars['reference']  ?? '—';
+        $reference  = $vars['reference']  ?? '-';
         $nomComplet = $vars['nomComplet'] ?? "L'étudiant(e)";
         $piecesList = $vars['piecesList'] ?? [];
 

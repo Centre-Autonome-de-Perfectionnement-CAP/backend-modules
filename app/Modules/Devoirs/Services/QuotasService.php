@@ -73,7 +73,7 @@ class QuotasService
     }
 
     /**
-     * Charge cumulée de surveillances d'un agent (nombre, durée) —
+     * Charge cumulée de surveillances d'un agent (nombre, durée) -
      * état pour la gestion et CAP RH (SUR-06), tri de répartition
      * équitable (SUR-02).
      *

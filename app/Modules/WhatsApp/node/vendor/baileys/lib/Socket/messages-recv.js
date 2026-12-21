@@ -518,7 +518,7 @@ export const makeMessagesRecvSocket = (config) => {
     const inFlightPreKeyLow = new Set();
     /**
      * Fire-and-forget tctoken re-issuance after a peer's device identity changed.
-     * Mirrors WAWebSendTcTokenWhenDeviceIdentityChange — runs in parallel with
+     * Mirrors WAWebSendTcTokenWhenDeviceIdentityChange - runs in parallel with
      * the session refresh (not after it).
      */
     const reissueTcTokenAfterIdentityChange = (from) => {
@@ -1354,7 +1354,7 @@ export const makeMessagesRecvSocket = (config) => {
                         });
                         acked = true;
                         await sendMessageAck(node);
-                        // Don't return — fall through to upsertMessage so the stub is emitted
+                        // Don't return - fall through to upsertMessage so the stub is emitted
                     }
                     else {
                         // Skip retry for expired status messages (>24h old)
@@ -1514,7 +1514,7 @@ export const makeMessagesRecvSocket = (config) => {
                 // account is restricted: WhatsApp blocks starting new chats but preserves
                 // existing ones, since established chats already carry a tctoken.
                 // WA Web prevents this client-side (disables the compose bar).
-                // No retry — retrying counts as another "reach out" and worsens the restriction.
+                // No retry - retrying counts as another "reach out" and worsens the restriction.
                 logger.warn({ msgId: attrs.id, from: attrs.from }, 'error 463: account restricted or missing tctoken for contact');
                 const ackFrom = attrs.from;
                 if (ackFrom && !inFlight463Recoveries.has(ackFrom)) {
@@ -1544,7 +1544,7 @@ export const makeMessagesRecvSocket = (config) => {
                 }
             }
             else if (attrs.error === SERVER_ERROR_CODES.SmaxInvalid) {
-                logger.warn({ msgId: attrs.id, from: attrs.from }, 'smax-invalid (479): stanza rejected by server — likely stale device session or malformed addressing');
+                logger.warn({ msgId: attrs.id, from: attrs.from }, 'smax-invalid (479): stanza rejected by server - likely stale device session or malformed addressing');
             }
             else if (isReachoutTimelocked) {
                 // user is temporarily restricted, fetch current restriction details
@@ -1654,7 +1654,7 @@ export const makeMessagesRecvSocket = (config) => {
             await upsertMessage(protoMsg, call.offline ? 'append' : 'notify');
         }
     });
-    /** timestamp of last tctoken prune run — throttles to once per 24h */
+    /** timestamp of last tctoken prune run - throttles to once per 24h */
     let lastTcTokenPruneTs = 0;
     /** dedupe in-flight 463 recovery token issuance by target JID */
     const inFlight463Recoveries = new Set();
@@ -1667,7 +1667,7 @@ export const makeMessagesRecvSocket = (config) => {
         if (connection === 'close' && tcTokenIndexTimer) {
             clearTimeout(tcTokenIndexTimer);
             tcTokenIndexTimer = undefined;
-            // Best-effort flush — may fail if store is already closed
+            // Best-effort flush - may fail if store is already closed
             try {
                 void Promise.resolve(flushTcTokenIndex()).catch(() => { });
             }
@@ -1677,7 +1677,7 @@ export const makeMessagesRecvSocket = (config) => {
         }
         // Prune expired tctokens when coming online, at most once per 24 hours
         // Matches WA Web's CLEAN_TC_TOKENS task
-        // Note: don't gate on tcTokenKnownJids.size — the index may still be loading
+        // Note: don't gate on tcTokenKnownJids.size - the index may still be loading
         if (isOnline) {
             const now = Date.now();
             const DAY_MS = 24 * 60 * 60 * 1000;
@@ -1716,7 +1716,7 @@ export const makeMessagesRecvSocket = (config) => {
             for (const jid of jids) {
                 const entry = allTokens[jid];
                 if (!entry) {
-                    // Tracked but nothing in store — drop from index.
+                    // Tracked but nothing in store - drop from index.
                     mutated++;
                     continue;
                 }

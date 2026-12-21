@@ -268,7 +268,7 @@ class ComplementDossierController extends Controller
         // Infos étudiant pour les notifications (inscrit ou ancien étudiant)
         $info       = $this->requesterInfo($demande);
         $nomComplet = strtoupper(trim(
-            ($info['last_name'] !== '—' ? $info['last_name'] : '') . ' ' . ($info['first_names'] !== '—' ? $info['first_names'] : '')
+            ($info['last_name'] !== '-' ? $info['last_name'] : '') . ' ' . ($info['first_names'] !== '-' ? $info['first_names'] : '')
         ));
         $matricule  = $info['matricule'];
 
@@ -404,7 +404,7 @@ class ComplementDossierController extends Controller
             'type_label'   => self::TYPE_LABELS[$demande->type] ?? $demande->type,
             'submitted_at' => $demande->submitted_at
                 ? Carbon::parse($demande->submitted_at)->format('d/m/Y à H:i')
-                : '—',
+                : '-',
             'student' => $this->requesterInfo($demande),
             // Coordonnées enregistrées, masquées : la confirmation y sera envoyée.
             'contact' => $this->complementOtp->hints($demande),
@@ -423,12 +423,12 @@ class ComplementDossierController extends Controller
             $legacy = \App\Modules\LegacyStudent\Models\LegacyStudent::with('department')->find($demande->legacy_student_id);
 
             return [
-                'last_name'     => $legacy?->last_name  ?? '—',
-                'first_names'   => $legacy?->first_name ?? '—',
-                'matricule'     => $legacy?->matricule  ?? '—',
-                'level'         => '—',
-                'department'    => $legacy?->department?->name ?? '—',
-                'academic_year' => $demande->bulletin_year ?? '—',
+                'last_name'     => $legacy?->last_name  ?? '-',
+                'first_names'   => $legacy?->first_name ?? '-',
+                'matricule'     => $legacy?->matricule  ?? '-',
+                'level'         => '-',
+                'department'    => $legacy?->department?->name ?? '-',
+                'academic_year' => $demande->bulletin_year ?? '-',
             ];
         }
 
@@ -442,12 +442,12 @@ class ComplementDossierController extends Controller
         $personal = $link?->pendingStudent?->personalInformation;
 
         return [
-            'last_name'     => $personal?->last_name   ?? '—',
-            'first_names'   => $personal?->first_names ?? '—',
-            'matricule'     => $link?->student?->student_id_number ?? '—',
-            'level'         => $link?->pendingStudent?->level ?? '—',
-            'department'    => $link?->pendingStudent?->department?->name ?? '—',
-            'academic_year' => $link?->pendingStudent?->academicYear?->academic_year ?? '—',
+            'last_name'     => $personal?->last_name   ?? '-',
+            'first_names'   => $personal?->first_names ?? '-',
+            'matricule'     => $link?->student?->student_id_number ?? '-',
+            'level'         => $link?->pendingStudent?->level ?? '-',
+            'department'    => $link?->pendingStudent?->department?->name ?? '-',
+            'academic_year' => $link?->pendingStudent?->academicYear?->academic_year ?? '-',
         ];
     }
 }

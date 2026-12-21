@@ -19,12 +19,12 @@
 </head>
 <body>
     <h1>Liste des étudiants inscrits au CAP</h1>
-    <div class="subtitle">Première et deuxième année — années académiques depuis 2023</div>
+    <div class="subtitle">Première et deuxième année - années académiques depuis 2023</div>
     <div class="summary">Total des inscriptions listées : {{ $totalStudents }}</div>
 
     @forelse ($groups as $group)
         <section class="group">
-            <h2>Année académique : {{ $group['academic_year'] }} — Filière : {{ $group['department_name'] }}</h2>
+            <h2>Année académique : {{ $group['academic_year'] }} - Filière : {{ $group['department_name'] }}</h2>
             <table>
                 <thead>
                     <tr>

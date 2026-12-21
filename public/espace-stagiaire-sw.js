@@ -13,7 +13,7 @@ const ASSETS = `${VERSION}-assets`
 const MAX_ASSETS = 80
 
 const OFFLINE_HTML = `<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Hors connexion — Espace stagiaire</title><style>body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;
+<title>Hors connexion - Espace stagiaire</title><style>body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;
 font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#f8fafc;color:#0f172a;padding:24px;box-sizing:border-box}
 main{max-width:360px;text-align:center}h1{font-size:1.2rem;margin:0 0 8px}p{color:#475569;line-height:1.5}
 button{margin-top:12px;height:44px;padding:0 20px;border:0;border-radius:12px;background:#326761;color:#fff;font-weight:600;font-size:15px}</style></head>

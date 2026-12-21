@@ -4,7 +4,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Nouveau complément de dossier - {{ $reference ?? '—' }}</title>
+  <title>Nouveau complément de dossier - {{ $reference ?? '-' }}</title>
   <style>
     * { margin:0; padding:0; box-sizing:border-box; }
     body { font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Oxygen,Ubuntu,Cantarell,'Open Sans','Helvetica Neue',sans-serif; background:#f4f6f8; color:#1a1a2e; font-size:15px; line-height:1.6; }
@@ -47,11 +47,11 @@
         </div>
         <div class="info-row">
           <div class="info-label">Matricule</div>
-          <div class="info-value"><span class="ref-badge">{{ $matricule ?? '—' }}</span></div>
+          <div class="info-value"><span class="ref-badge">{{ $matricule ?? '-' }}</span></div>
         </div>
         <div class="info-row">
           <div class="info-label">Référence</div>
-          <div class="info-value"><span class="ref-badge">{{ $reference ?? '—' }}</span></div>
+          <div class="info-value"><span class="ref-badge">{{ $reference ?? '-' }}</span></div>
         </div>
         <div class="info-row">
           <div class="info-label">Date du complément</div>
@@ -81,7 +81,7 @@
 
       <div class="note-box">
         <span class="note-title">Action requise :</span>
-        Consultez le dossier dans le progiciel sous la référence <strong>{{ $reference ?? '—' }}</strong> pour valider ou rejeter ces nouvelles pièces.
+        Consultez le dossier dans le progiciel sous la référence <strong>{{ $reference ?? '-' }}</strong> pour valider ou rejeter ces nouvelles pièces.
       </div>
 
       <div class="cta-container">

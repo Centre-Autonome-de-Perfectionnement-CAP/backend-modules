@@ -167,7 +167,7 @@
                 <td>{{ $index + 1 }}</td>
                 <td><strong>{{ $s->matricule ?? 'N/A' }}</strong></td>
                 <td class="td-nom">{{ $s->name ?? 'N/A' }}</td>
-                <td>{{ $s->phone ?? '—' }}</td>
+                <td>{{ $s->phone ?? '-' }}</td>
                 <td><span class="{{ $statusClass }}">{{ $statusText }}</span></td>
                 <td>&nbsp;</td>
             </tr>

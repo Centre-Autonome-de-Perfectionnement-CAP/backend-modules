@@ -8,7 +8,7 @@ use App\Modules\Devoirs\Models\DevoirRegle;
 use App\Modules\RH\Models\Professor;
 
 /**
- * Tâche 16 — Tests de sécurité (§18).
+ * Tâche 16 - Tests de sécurité (§18).
  * SEC-01 : périmètre serveur (un utilisateur ne voit que ses données).
  * SEC-04 : validations présentes, pas de raw query injectables.
  * Audit : non modifiable.

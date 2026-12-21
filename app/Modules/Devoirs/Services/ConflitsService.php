@@ -109,7 +109,7 @@ class ConflitsService
     }
 
     /**
-     * Enseignant occupé (cours ou surveillance simultanée) ? — Alerte forte.
+     * Enseignant occupé (cours ou surveillance simultanée) ? - Alerte forte.
      */
     public function enseignantOccupe(int $professorId, string $date, string $heureDebut, string $heureFin, ?int $exclureDevoirId = null): ?string
     {

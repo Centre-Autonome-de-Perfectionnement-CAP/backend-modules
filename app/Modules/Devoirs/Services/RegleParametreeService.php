@@ -13,7 +13,7 @@ use Illuminate\Support\Facades\Cache;
 class RegleParametreeService
 {
     private const CACHE_KEY = 'devoirs:regles';
-    private const CACHE_TTL = 300; // 5 min — invalidé à chaque écriture
+    private const CACHE_TTL = 300; // 5 min - invalidé à chaque écriture
 
     /** @var array<string, DevoirRegle>|null */
     private ?array $charge = null;

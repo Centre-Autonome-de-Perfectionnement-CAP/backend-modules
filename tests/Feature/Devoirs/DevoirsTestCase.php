@@ -21,7 +21,7 @@ abstract class DevoirsTestCase extends BaseTestCase
     {
         parent::setUp();
 
-        // 1. Tables du module — exécution directe de la migration.
+        // 1. Tables du module - exécution directe de la migration.
         $migration = require app_path('Modules/Devoirs/database/migrations/2026_12_08_000001_create_devoirs_tables.php');
         $migration->up();
 

@@ -5,7 +5,7 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
 
 /**
- * CAP Devoirs — structure de données principale (§23 du cahier des charges).
+ * CAP Devoirs - structure de données principale (§23 du cahier des charges).
  *
  * Entités propres : Devoir, DevoirClasse, DevoirSujet, DevoirConsigne,
  * DevoirSalle, DevoirSurveillance, DevoirEmargement, DevoirIncident,
@@ -29,7 +29,7 @@ return new class extends Migration
             $t->id();
             $t->string('uuid', 36)->unique();
 
-            // Rattachement (références modules sources, sans FK — INT-04)
+            // Rattachement (références modules sources, sans FK - INT-04)
             $t->unsignedBigInteger('annee_academique_id')->nullable()->index();
             $t->unsignedTinyInteger('semestre')->nullable();          // 1 | 2
             $t->unsignedBigInteger('matiere_id')->nullable()->index(); // course_elements.id

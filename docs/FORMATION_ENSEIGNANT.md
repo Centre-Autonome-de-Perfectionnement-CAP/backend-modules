@@ -1,4 +1,4 @@
-# Guide Enseignant — CAP Devoirs
+# Guide Enseignant - CAP Devoirs
 
 ## Accès au module
 

@@ -9,7 +9,7 @@ base déjà en production.
 
 ## Commande de déploiement (production)
 
-### Étape 0 — Vérification préalable (toujours faire avant)
+### Étape 0 - Vérification préalable (toujours faire avant)
 
 ```bash
 # S'assurer que les tables du module n'existent pas déjà (première installation)
@@ -46,7 +46,7 @@ echo 'Nettoyage terminé.';
 "
 ```
 
-### Étape 1 — Migration
+### Étape 1 - Migration
 
 ```bash
 php artisan migrate \
@@ -60,7 +60,7 @@ Si vous voyez `FAIL`, consultez le message d'erreur :
 - `Table 'xxx' already exists` → reprenez l'étape 0 (nettoyage)
 - `Identifier name too long` → version du code non à jour, vérifiez le fichier de migration
 
-### Étape 2 — Seeder
+### Étape 2 - Seeder
 
 ```bash
 php artisan db:seed --class=DevoirsSeeder --force
@@ -68,7 +68,7 @@ php artisan db:seed --class=DevoirsSeeder --force
 
 ✅ Attendu : 14 règles + 10 modèles de messages insérés.
 
-### Étape 3 — Vérification post-migration
+### Étape 3 - Vérification post-migration
 
 ```bash
 php artisan tinker --execute="
@@ -83,7 +83,7 @@ echo PHP_EOL . 'Messages : ' . \App\Modules\Devoirs\Models\ModeleMessage::count(
 
 ✅ Attendu : 4 tables listées, 14 règles, 10 messages.
 
-### Étape 4 — Build frontend, queue, Swagger
+### Étape 4 - Build frontend, queue, Swagger
 
 ```bash
 # Dans app-cap-frontend/
@@ -100,7 +100,7 @@ supervisorctl reread && supervisorctl update
 php artisan l5-swagger:generate
 ```
 
-### Étape 5 — Test fumée
+### Étape 5 - Test fumée
 
 ```bash
 # Vérifier que les routes répondent (sans token = 401 attendu)

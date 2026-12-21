@@ -70,7 +70,7 @@ class CalendrierController extends Controller
             $request->input('au'),
         );
 
-        $contenu = $this->export->ics($evenements, 'CAP Devoirs — ' . now()->format('Y'));
+        $contenu = $this->export->ics($evenements, 'CAP Devoirs - ' . now()->format('Y'));
 
         return response($contenu, 200, [
             'Content-Type'        => 'text/calendar; charset=utf-8',
@@ -122,7 +122,7 @@ class CalendrierController extends Controller
         ]);
     }
 
-    /** Journal d'audit (§17) — lecture seule, filtrée par périmètre. */
+    /** Journal d'audit (§17) - lecture seule, filtrée par périmètre. */
     public function audit(Request $request): JsonResponse
     {
         $request->validate([

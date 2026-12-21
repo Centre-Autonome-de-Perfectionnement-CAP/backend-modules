@@ -187,23 +187,23 @@ class ContratController extends Controller
             $divisionLabel = match ($contrat->division) {
                 'RD-FAD' => 'Formation à Distance (RD-FAD)',
                 'RD-FC'  => 'Formation Continue (RD-FC)',
-                default  => $contrat->division ?? '—',
+                default  => $contrat->division ?? '-',
             };
 
             // Regroupement lisible
             $regroupementLabel = match ($contrat->regroupement) {
                 '1'     => 'Regroupement I',
                 '2'     => 'Regroupement II',
-                default => '—',
+                default => '-',
             };
 
             // Période
             $startDate = $contrat->start_date
                 ? \Carbon\Carbon::parse($contrat->start_date)->format('d/m/Y')
-                : '—';
+                : '-';
             $endDate = $contrat->end_date
                 ? \Carbon\Carbon::parse($contrat->end_date)->format('d/m/Y')
-                : '—';
+                : '-';
 
             // Programmes : "CODE : Intitulé"
             $programmes = $contrat->courseElementProfessors
@@ -219,14 +219,14 @@ class ContratController extends Controller
                 'professor_name'     => $professor->full_name,
                 'professor_email'    => $professor->email,
                 'contrat_number'     => $contrat->contrat_number,
-                'academic_year'      => $contrat->academicYear?->academic_year ?? '—',
+                'academic_year'      => $contrat->academicYear?->academic_year ?? '-',
                 'amount'             => number_format($contrat->amount, 0, ',', ' '),
                 'start_date'         => $startDate,
                 'end_date'           => $endDate,
-                'division'           => $contrat->division ?? '—',
+                'division'           => $contrat->division ?? '-',
                 'division_label'     => $divisionLabel,
-                'cycle'              => $contrat->cycle?->name ?? '—',
-                'regroupement'       => $contrat->regroupement === '1' ? 'I' : ($contrat->regroupement === '2' ? 'II' : '—'),
+                'cycle'              => $contrat->cycle?->name ?? '-',
+                'regroupement'       => $contrat->regroupement === '1' ? 'I' : ($contrat->regroupement === '2' ? 'II' : '-'),
                 'regroupement_label' => $regroupementLabel,
                 'programmes'         => $programmes,
                 'contrat_url'        => $contratUrl,

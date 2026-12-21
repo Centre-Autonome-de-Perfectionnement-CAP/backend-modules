@@ -22,7 +22,7 @@ class ValidationController extends Controller
     ) {
     }
 
-    /** File "À valider" — soumis de ma division, triés par date (VAL-01). */
+    /** File "À valider" - soumis de ma division, triés par date (VAL-01). */
     public function fileAValider(Request $request): JsonResponse
     {
         $divId = $this->divisionId($request);

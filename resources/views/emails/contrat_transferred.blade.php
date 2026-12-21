@@ -132,13 +132,13 @@
         <div class="section-title">Détails du contrat</div>
         <div class="info-card">
           <table class="info-table">
-            @if($details['division'] !== '—')
+            @if($details['division'] !== '-')
             <tr>
               <td>Division</td>
               <td>{{ $details['division_label'] }}</td>
             </tr>
             @endif
-            @if($details['regroupement'] !== '—')
+            @if($details['regroupement'] !== '-')
             <tr>
               <td>Regroupement</td>
               <td>{{ $details['regroupement_label'] }}</td>

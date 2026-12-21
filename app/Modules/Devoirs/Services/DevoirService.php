@@ -174,7 +174,7 @@ class DevoirService
     }
 
     /**
-     * Liste filtrée par rôle et périmètre (§5.1) — les contrôles de
+     * Liste filtrée par rôle et périmètre (§5.1) - les contrôles de
      * périmètre sont faits côté serveur, jamais dans l'interface.
      */
     public function listePourRole(object $user, string $role): Builder

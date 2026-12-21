@@ -80,7 +80,7 @@ class CalendrierService
 
         return [
             'id'          => $d->id,
-            'title'       => $d->intitule . ' — ' . ($d->matiere_libelle ?? ''),
+            'title'       => $d->intitule . ' - ' . ($d->matiere_libelle ?? ''),
             'start'       => $d->date?->format('Y-m-d') . 'T' . $heureDebut,
             'end'         => $d->date?->format('Y-m-d') . 'T' . $heureFin,
             'statut'      => $d->statut,

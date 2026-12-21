@@ -1,4 +1,4 @@
-// Service Worker — Espace Apprenant CAP Devoirs
+// Service Worker - Espace Apprenant CAP Devoirs
 // Cache offline (PWA-04), background sync dépôts (PER-03), push (PWA-07)
 
 const CACHE_VERSION = 'apprenant-v1'

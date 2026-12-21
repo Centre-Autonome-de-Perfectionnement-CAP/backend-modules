@@ -23,7 +23,7 @@ class RestrictSupervisorScope
             $user = Auth::guard('sanctum')->user();
             // Guard : StageAccess::isSupervisor n'accepte que User.
             // Si l'utilisateur est un Professor ou PersonalInformation, il ne peut
-            // pas être superviseur — on passe directement sans appeler isSupervisor.
+            // pas être superviseur - on passe directement sans appeler isSupervisor.
             if ($user && $user instanceof \App\Models\User && StageAccess::isSupervisor($user)) {
                 return response()->json([
                     'success' => false,

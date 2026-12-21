@@ -77,9 +77,9 @@ class AttestationStatusService
                 'last_name'     => $personal->last_name,
                 'first_names'   => $personal->first_names,
                 'matricule'     => $student->student_id_number,
-                'level'         => $pending->level ?? '—',
-                'department'    => $pending->department?->name ?? '—',
-                'academic_year' => $pending->academicYear?->academic_year ?? '—',
+                'level'         => $pending->level ?? '-',
+                'department'    => $pending->department?->name ?? '-',
+                'academic_year' => $pending->academicYear?->academic_year ?? '-',
             ],
             'documents' => $documents,
         ];
@@ -143,8 +143,8 @@ class AttestationStatusService
                 'last_name'   => $personal->last_name,
                 'first_names' => $personal->first_names,
                 'matricule'   => $student->student_id_number,
-                'level'       => $latest->pendingStudent->level ?? '—',
-                'department'  => $latest->pendingStudent->department?->name ?? '—',
+                'level'       => $latest->pendingStudent->level ?? '-',
+                'department'  => $latest->pendingStudent->department?->name ?? '-',
             ],
             'years' => $years,
         ];
@@ -182,8 +182,8 @@ class AttestationStatusService
             'last_name'     => $personal->last_name,
             'first_names'   => $personal->first_names,
             'matricule'     => $student->student_id_number,
-            'level'         => $link->pendingStudent->level ?? '—',
-            'department'    => $link->pendingStudent->department?->name ?? '—',
+            'level'         => $link->pendingStudent->level ?? '-',
+            'department'    => $link->pendingStudent->department?->name ?? '-',
             'academic_year' => $year->academic_year,
         ];
     }
@@ -292,9 +292,9 @@ class AttestationStatusService
             'last_name'          => $legacy->last_name,
             'first_names'        => $legacy->first_name,
             'matricule'          => $legacy->matricule,
-            'level'              => '—',
-            'department'         => $legacy->department?->name ?? '—',
-            'academic_year'      => '—',
+            'level'              => '-',
+            'department'         => $legacy->department?->name ?? '-',
+            'academic_year'      => '-',
             'is_legacy'          => true,
             'declaration_status' => $legacy->status,
         ];

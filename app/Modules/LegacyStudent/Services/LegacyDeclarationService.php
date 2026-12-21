@@ -71,7 +71,7 @@ class LegacyDeclarationService
         try {
             $student->loadMissing('department.cycle');
             $nom       = trim("{$student->last_name} {$student->first_name}");
-            $filiere   = $student->department?->name ?? '—';
+            $filiere   = $student->department?->name ?? '-';
             $divType   = $this->responsableDivisionType($student);
             $urlEspace = rtrim((string) config('app.url'), '/') . '/services';
 

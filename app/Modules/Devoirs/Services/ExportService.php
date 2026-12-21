@@ -88,7 +88,7 @@ class ExportService
             }
 
             // Pré-créer via la table (écriture directe contrôlée,
-            // le module Notes expose cette table partagée — §3)
+            // le module Notes expose cette table partagée - §3)
             \Illuminate\Support\Facades\DB::table('lmd_system_grades')->insert([
                 'devoir_id'      => $devoir->id,
                 'course_id'      => $devoir->matiere_id,

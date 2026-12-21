@@ -24,7 +24,7 @@ class JourJController extends Controller
     ) {
     }
 
-    /** Ouvrir le devoir — heure réelle enregistrée (SUR-07). */
+    /** Ouvrir le devoir - heure réelle enregistrée (SUR-07). */
     public function ouvrir(Request $request, int $id): JsonResponse
     {
         $devoir = $this->devoirAvecRelations($id);
@@ -139,7 +139,7 @@ class JourJController extends Controller
         return response()->json($pv->load('devoir'));
     }
 
-    /** Valider le PV — signature numérique (SUR-12). */
+    /** Valider le PV - signature numérique (SUR-12). */
     public function validerPV(Request $request, int $id): JsonResponse
     {
         $devoir = $this->devoirAvecRelations($id);

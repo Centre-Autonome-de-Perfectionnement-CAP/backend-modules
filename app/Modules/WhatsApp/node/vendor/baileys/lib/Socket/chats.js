@@ -510,7 +510,7 @@ export const makeChatsSocket = (config) => {
                             error: error.stack
                         };
                         if (isMissingKeyError(error) && attemptsMap[name] >= MAX_SYNC_ATTEMPTS) {
-                            // WA Web treats missing keys as "Blocked" — park the collection
+                            // WA Web treats missing keys as "Blocked" - park the collection
                             // until the key arrives via APP_STATE_SYNC_KEY_SHARE.
                             logger.warn(logData, `${name} blocked on missing key from v${states[name].version}, parking after ${attemptsMap[name]} attempts`);
                             blockedCollections.add(name);
@@ -638,7 +638,7 @@ export const makeChatsSocket = (config) => {
      * @param tcToken token for subscription, use if present
      */
     const presenceSubscribe = async (toJid) => {
-        // Only include tctoken for user JIDs — groups/newsletters don't use tctokens
+        // Only include tctoken for user JIDs - groups/newsletters don't use tctokens
         const normalizedToJid = jidNormalizedUser(toJid);
         const isUserJid = isPnUser(normalizedToJid) || isLidUser(normalizedToJid);
         const tcTokenContent = isUserJid
@@ -929,7 +929,7 @@ export const makeChatsSocket = (config) => {
             : false;
         if (historyMsg && shouldProcessHistoryMsg) {
             const syncType = historyMsg.syncType;
-            // INITIAL_BOOTSTRAP — fire immediately, no progress check (same as WA Web K function)
+            // INITIAL_BOOTSTRAP - fire immediately, no progress check (same as WA Web K function)
             if (syncType === proto.HistorySync.HistorySyncType.INITIAL_BOOTSTRAP &&
                 !historySyncStatus.initialBootstrapComplete) {
                 historySyncStatus.initialBootstrapComplete = true;
@@ -939,7 +939,7 @@ export const makeChatsSocket = (config) => {
                     explicit: true
                 });
             }
-            // RECENT with progress === 100 — explicit completion
+            // RECENT with progress === 100 - explicit completion
             if (syncType === proto.HistorySync.HistorySyncType.RECENT &&
                 historyMsg.progress === 100 &&
                 !historySyncStatus.recentSyncComplete) {
@@ -1079,7 +1079,7 @@ export const makeChatsSocket = (config) => {
             return;
         }
         // On reconnection (accountSyncCounter > 0), the server does not push
-        // history sync notifications — the device already has its data.
+        // history sync notifications - the device already has its data.
         // Skip the 20s wait and go online immediately.
         if (authState.creds.accountSyncCounter > 0) {
             logger.info('Reconnection with existing sync data, skipping history sync wait. Transitioning to Online.');

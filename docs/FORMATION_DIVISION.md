@@ -1,4 +1,4 @@
-# Guide Responsable Division — CAP Devoirs
+# Guide Responsable Division - CAP Devoirs
 
 ## Accès
 

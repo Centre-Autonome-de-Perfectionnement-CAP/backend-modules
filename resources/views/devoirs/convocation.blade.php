@@ -12,14 +12,14 @@
 </style>
 </head>
 <body>
-<h1>CONVOCATION DE SURVEILLANCE — CAP-EPAC</h1>
+<h1>CONVOCATION DE SURVEILLANCE - CAP-EPAC</h1>
 
 <div class="bloc">
   <p><span class="label">Devoir :</span> {{ $devoir->intitule }}</p>
-  <p><span class="label">Matière :</span> {{ $devoir->matiere_libelle ?? '—' }}</p>
+  <p><span class="label">Matière :</span> {{ $devoir->matiere_libelle ?? '-' }}</p>
   <p><span class="label">Date :</span> {{ $devoir->date?->format('d/m/Y') }}</p>
   <p><span class="label">Heure :</span> {{ $devoir->heure_debut?->format('H:i') }} ({{ $devoir->duree_minutes }} min)</p>
-  <p><span class="label">Salle :</span> {{ $devoir->salle_libelle ?? '—' }}</p>
+  <p><span class="label">Salle :</span> {{ $devoir->salle_libelle ?? '-' }}</p>
   <p><span class="label">Rôle :</span> {{ ucfirst($surv->role_surveillance) }}</p>
 </div>
 

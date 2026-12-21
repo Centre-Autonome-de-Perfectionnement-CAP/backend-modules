@@ -9,7 +9,7 @@ use App\Modules\Devoirs\Models\Fermeture;
 use App\Modules\Devoirs\Services\MoteurReglesService;
 
 /**
- * Tâche 02 — moteur de règles : chaque ligne du Tableau 7 couverte
+ * Tâche 02 - moteur de règles : chaque ligne du Tableau 7 couverte
  * par un test (REG-01 à REG-04).
  *
  * Seules les tables du module Devoirs sont créées (jamais de migrate

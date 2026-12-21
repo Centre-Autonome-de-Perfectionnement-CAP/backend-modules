@@ -19,19 +19,19 @@
 </head>
 <body>
 
-<h1>CENTRE D'APPUI PÉDAGOGIQUE — CAP-EPAC</h1>
+<h1>CENTRE D'APPUI PÉDAGOGIQUE - CAP-EPAC</h1>
 <h1>PROCÈS-VERBAL DE SURVEILLANCE</h1>
 <p style="text-align:center; font-size:10px;">N° {{ $pv->numero }}</p>
 
 <h2>Identification du devoir</h2>
 <table class="meta">
   <tr><td class="label">Intitulé</td><td>{{ $devoir->intitule }}</td></tr>
-  <tr><td class="label">Matière</td><td>{{ $devoir->matiere_libelle ?? '—' }}</td></tr>
-  <tr><td class="label">Enseignant</td><td>{{ $devoir->enseignant_nom ?? '—' }}</td></tr>
-  <tr><td class="label">Salle</td><td>{{ $devoir->salle_libelle ?? '—' }}</td></tr>
-  <tr><td class="label">Date prévue</td><td>{{ $devoir->date?->format('d/m/Y') ?? '—' }}</td></tr>
-  <tr><td class="label">Heure de début réelle</td><td>{{ $pv->debut_reel?->format('H:i') ?? '—' }}</td></tr>
-  <tr><td class="label">Heure de fin réelle</td><td>{{ $pv->fin_reelle?->format('H:i') ?? '—' }}</td></tr>
+  <tr><td class="label">Matière</td><td>{{ $devoir->matiere_libelle ?? '-' }}</td></tr>
+  <tr><td class="label">Enseignant</td><td>{{ $devoir->enseignant_nom ?? '-' }}</td></tr>
+  <tr><td class="label">Salle</td><td>{{ $devoir->salle_libelle ?? '-' }}</td></tr>
+  <tr><td class="label">Date prévue</td><td>{{ $devoir->date?->format('d/m/Y') ?? '-' }}</td></tr>
+  <tr><td class="label">Heure de début réelle</td><td>{{ $pv->debut_reel?->format('H:i') ?? '-' }}</td></tr>
+  <tr><td class="label">Heure de fin réelle</td><td>{{ $pv->fin_reelle?->format('H:i') ?? '-' }}</td></tr>
 </table>
 
 <h2>Résultats de présence</h2>
@@ -68,7 +68,7 @@
 <h2>Validation</h2>
 <table class="meta">
   <tr><td class="label">Statut PV</td><td>{{ strtoupper($pv->statut) }}</td></tr>
-  <tr><td class="label">Validé le</td><td>{{ $pv->valide_le?->format('d/m/Y H:i') ?? '—' }}</td></tr>
+  <tr><td class="label">Validé le</td><td>{{ $pv->valide_le?->format('d/m/Y H:i') ?? '-' }}</td></tr>
 </table>
 
 <div class="footer">

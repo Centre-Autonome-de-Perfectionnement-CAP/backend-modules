@@ -8,7 +8,7 @@ use Illuminate\Support\Facades\Route;
 
 /*
 |--------------------------------------------------------------------------
-| CAP Devoirs — routes du module
+| CAP Devoirs - routes du module
 |--------------------------------------------------------------------------
 | Préfixe /api/devoirs, toutes derrière auth:sanctum (§5.1 : contrôles
 | de périmètre côté serveur). Le rôle actif passe dans l'en-tête
@@ -83,7 +83,7 @@ Route::prefix('api/devoirs')->middleware(['api', 'auth:sanctum'])->group(functio
     Route::get ('/{id}/depots/rapport',       [\App\Modules\Devoirs\Http\Controllers\DepotController::class, 'rapport'])->whereNumber('id');
 });
 
-// Route publique de vérification QR (DOC-04) — hors auth:sanctum
+// Route publique de vérification QR (DOC-04) - hors auth:sanctum
 Route::get('api/devoirs/pv/verifier/{token}', [\App\Modules\Devoirs\Http\Controllers\JourJController::class, 'verifierQR'])
     ->middleware(['api', 'throttle:30,1']);
 

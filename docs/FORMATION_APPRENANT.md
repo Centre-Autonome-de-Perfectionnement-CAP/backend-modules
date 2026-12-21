@@ -1,4 +1,4 @@
-# Guide Apprenant — CAP Devoirs
+# Guide Apprenant - CAP Devoirs
 
 ## Accès depuis votre téléphone
 
@@ -21,7 +21,7 @@ L'application fonctionnera **même sans internet** (vous verrez vos devoirs en m
 ## Déposer un travail (devoir non surveillé)
 
 1. Sur la ligne du devoir, tapez **📤 Déposer mon travail**.
-2. Choisissez votre fichier (PDF, Word, image, ZIP — max 50 Mo).
+2. Choisissez votre fichier (PDF, Word, image, ZIP - max 50 Mo).
 3. Tapez **Déposer**.
 4. Vous recevez immédiatement un **accusé de réception horodaté** avec un numéro unique.
    Conservez-le comme preuve de dépôt.

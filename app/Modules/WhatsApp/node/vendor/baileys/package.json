@@ -3,7 +3,7 @@
   "version": "7.0.0-rc11",
   "private": true,
   "type": "module",
-  "description": "Baileys vendorisé — copie source (pas de dépendance file:/npm externe au module WhatsApp). Voir /VENDOR-NOTES.md.",
+  "description": "Baileys vendorisé - copie source (pas de dépendance file:/npm externe au module WhatsApp). Voir /VENDOR-NOTES.md.",
   "main": "lib/index.js",
   "types": "lib/index.d.ts",
   "scripts": {

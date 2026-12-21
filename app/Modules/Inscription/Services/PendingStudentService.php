@@ -223,7 +223,7 @@ class PendingStudentService
 
         $disk = [];
         DB::transaction(function () use ($pendingStudent, &$disk) {
-            // Extraire les IDs de fichiers — compatible avec l'ancien format (int)
+            // Extraire les IDs de fichiers - compatible avec l'ancien format (int)
             // et le nouveau format ({ id, url, custom_name } ou { url, custom_name }).
             $rawDocs = is_array($pendingStudent->documents) ? $pendingStudent->documents : [];
             $ids = [];

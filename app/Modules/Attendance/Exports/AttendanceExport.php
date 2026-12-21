@@ -90,10 +90,10 @@ class AttendanceExport implements FromArray, WithStyles, WithColumnWidths, WithT
                     $idx + 1,
                     $s->matricule ?? 'N/A',
                     $s->name      ?? 'N/A',
-                    $s->phone     ?? '—',
+                    $s->phone     ?? '-',
                     $s->matiere   ?? 'N/A',
                     $s->date      ?? '',
-                    $s->heure     ?? '—',
+                    $s->heure     ?? '-',
                     $statusText,
                 ];
             } else {
@@ -101,7 +101,7 @@ class AttendanceExport implements FromArray, WithStyles, WithColumnWidths, WithT
                     $idx + 1,
                     $s->matricule  ?? 'N/A',
                     $s->name       ?? 'N/A',
-                    $s->phone      ?? '—',
+                    $s->phone      ?? '-',
                     $s->niveau     ?? 'N/A',
                     ($s->fingerprint ?? false) ? 'Enregistrée' : 'Non enregistrée',
                 ];

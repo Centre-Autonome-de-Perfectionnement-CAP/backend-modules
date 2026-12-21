@@ -9,7 +9,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 /**
- * Devoir — entité centrale du module CAP Devoirs.
+ * Devoir - entité centrale du module CAP Devoirs.
  *
  * Cycle de vie (Tableau 5) :
  * brouillon → soumis → valide|rejete → planifie → en_cours → termine → cloture

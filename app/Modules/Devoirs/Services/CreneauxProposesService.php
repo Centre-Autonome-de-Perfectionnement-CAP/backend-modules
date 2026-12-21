@@ -9,7 +9,7 @@ use Carbon\Carbon;
 
 /**
  * Proposition automatique des trois prochains créneaux compatibles
- * (classe, salle, enseignant) — REG-04.
+ * (classe, salle, enseignant) - REG-04.
  *
  * Heuristic : à partir de la date visée, balaye les jours ouvrés à
  * venir (max 30 jours), teste des heures standard (08:00, 10:00,

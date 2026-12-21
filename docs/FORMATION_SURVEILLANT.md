@@ -1,4 +1,4 @@
-# Guide Surveillant — CAP Devoirs
+# Guide Surveillant - CAP Devoirs
 
 ## Accès et installation PWA
 
@@ -18,7 +18,7 @@
 2. Saisissez le motif.
 3. Le Responsable Division est alerté immédiatement et un remplaçant est proposé.
 
-## Jour J — Ouvrir le devoir
+## Jour J - Ouvrir le devoir
 
 1. Sur la ligne de la surveillance, tapez **🏫 Jour J**.
 2. Tapez **Ouvrir le devoir** : l'heure réelle de début est enregistrée.

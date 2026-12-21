@@ -14,7 +14,7 @@ class DevoirsSeeder extends Seeder
 {
     public function run(): void
     {
-        // Règles paramétrées (REG-01, ARC-03) — idempotent.
+        // Règles paramétrées (REG-01, ARC-03) - idempotent.
         app(RegleParametreeService::class)->peuplerDefauts();
 
         // Modèles de messages par événement (NOT-01, Tableau 9).

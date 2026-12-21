@@ -57,7 +57,7 @@ class AuthController extends Controller{
     {
         $result = $this->authService->login($request->validated());
 
-        // Rôles réservés à /services/login — refusés ici
+        // Rôles réservés à /services/login - refusés ici
         $adminRoles = [
             'admin', 'chef-cap', 'secretaire', 'comptable',
             'sec-da', 'directrice-adjointe', 'sec-dir', 'directeur',

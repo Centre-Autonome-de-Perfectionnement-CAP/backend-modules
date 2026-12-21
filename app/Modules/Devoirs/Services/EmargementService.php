@@ -80,7 +80,7 @@ class EmargementService
             }
         });
 
-        // Alimentation CAP Présence (§3) — tolerant si le module est absent
+        // Alimentation CAP Présence (§3) - tolerant si le module est absent
         $this->syncPresence($devoir, $pointages);
 
         return $enregistres;
@@ -108,7 +108,7 @@ class EmargementService
                 'auteur_type'  => $this->typeAuteur($surveillant),
                 'role_utilise' => $role,
                 'motif'        => 'Clôture réelle à ' . now()->format('H:i')
-                    . ' — ' . ($donnees['copies_ramassees'] ?? 0) . ' copie(s).',
+                    . ' - ' . ($donnees['copies_ramassees'] ?? 0) . ' copie(s).',
             ]);
 
             // Les données de clôture sont stockées dans le PV (créé par PVService)

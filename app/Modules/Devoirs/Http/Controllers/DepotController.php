@@ -52,7 +52,7 @@ class DepotController extends Controller
         return response()->json($this->depot->accuse($depot));
     }
 
-    /** Rapport de dépôt (NSV-04) — enseignant et Resp. Division. */
+    /** Rapport de dépôt (NSV-04) - enseignant et Resp. Division. */
     public function rapport(Request $request, int $id): JsonResponse
     {
         $devoir  = $this->devoir($id, 'non_surveille');

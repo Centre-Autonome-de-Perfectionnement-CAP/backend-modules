@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 /**
  * Journal d'audit immuable (§17) : aucune ligne ne peut être modifiée
  * ni supprimée, y compris par l'administrateur. Modèle en insertion
- * seule — pas d'update, pas de delete, pas de updated_at.
+ * seule - pas d'update, pas de delete, pas de updated_at.
  */
 class AuditLog extends Model
 {

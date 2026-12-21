@@ -6,7 +6,7 @@ use App\Modules\Devoirs\Models\Devoir;
 use App\Modules\RH\Models\Professor;
 
 /**
- * Tâche 01 — socle du module : CRUD brouillon/soumis, auth,
+ * Tâche 01 - socle du module : CRUD brouillon/soumis, auth,
  * historique des statuts (DEV-01), tables du §23.
  *
  * IMPORTANT : la suite de migrations historique n'est pas rejouée
@@ -39,7 +39,7 @@ class DevoirCrudTest extends DevoirsTestCase
     public function test_enseignant_cree_un_brouillon(): void
     {
         // Appel direct au service (le middleware Stages a un bug préexistant
-        // sur les professors — pas de notre ressort, ne pas modifier le code existant).
+        // sur les professors - pas de notre ressort, ne pas modifier le code existant).
         $devoir = app(\App\Modules\Devoirs\Services\DevoirService::class)
             ->creerBrouillon($this->enseignant, 'enseignant', [
                 'intitule'      => 'Contrôle Réseaux',
@@ -72,7 +72,7 @@ class DevoirCrudTest extends DevoirsTestCase
 
     public function test_non_surveille_exige_dates(): void
     {
-        // La validation des dates manquantes est faite par la Request HTTP —
+        // La validation des dates manquantes est faite par la Request HTTP -
         // vérification du message de validation directement.
         $request = new \App\Modules\Devoirs\Http\Requests\CreateDevoirRequest();
         $rules = $request->rules();
