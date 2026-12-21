@@ -49,6 +49,59 @@ class AuthController extends Controller{
     }
 
     /**
+     * Login depuis le portail public (cap-epac.bj).
+     * Réservé aux enseignants, apprenants, surveillants et responsables de classe.
+     * Les comptes admin/staff sont bloqués et doivent utiliser /services/login.
+     */
+    public function portailLogin(LoginRequest $request)
+    {
+        $result = $this->authService->login($request->validated());
+
+        // Rôles réservés à /services/login — refusés ici
+        $adminRoles = [
+            'admin', 'chef-cap', 'secretaire', 'comptable',
+            'sec-da', 'directrice-adjointe', 'sec-dir', 'directeur',
+            'responsable-division', 'chef-division',
+        ];
+
+        $role     = $result['user']['role'] ?? '';
+        $userType = $result['user']['user_type'] ?? '';
+
+        // Les users de type 'user' (staff) sont tous bloqués sauf superviseur
+        if ($userType === 'user' && $role !== 'superviseur') {
+            // On révoque le token immédiatement
+            $request->user()?->currentAccessToken()?->delete();
+            // On invalide le token créé dans authService en le cherchant par valeur
+            // (simple : on recharge l'utilisateur et on supprime son dernier token)
+            try {
+                \App\Models\User::where('email', $request->input('email'))
+                    ->first()?->tokens()->latest()->first()?->delete();
+            } catch (\Throwable) {}
+
+            return $this->errorResponse(
+                'Ce compte est réservé au portail d\'administration (/services/login).',
+                403,
+                'ADMIN_ACCOUNT_NOT_ALLOWED'
+            );
+        }
+
+        if (in_array($role, $adminRoles, true)) {
+            try {
+                \App\Models\User::where('email', $request->input('email'))
+                    ->first()?->tokens()->latest()->first()?->delete();
+            } catch (\Throwable) {}
+
+            return $this->errorResponse(
+                'Ce compte est réservé au portail d\'administration (/services/login).',
+                403,
+                'ADMIN_ACCOUNT_NOT_ALLOWED'
+            );
+        }
+
+        return $this->successResponse($result, 'Connexion réussie');
+    }
+
+    /**
      * @OA\Post(
      *     path="/api/auth/register",
      *     summary="Inscription",
