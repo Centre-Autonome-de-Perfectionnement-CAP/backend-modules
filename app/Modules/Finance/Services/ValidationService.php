@@ -201,10 +201,9 @@ class ValidationService
     /**
      * Récupère le fichier de quittance
      *
-     * CORRECTIF : Storage::exists() / Storage::path() sans disk cible le disk
-     * "local" (storage/app/private) par défaut, alors que les quittances sont
-     * stockées sur le disk "public" (storage/app/public). Le fichier était
-     * introuvable → exception → HTTP 500.
+     * Les quittances sont stockées sur le disk "local" (storage/app/private)
+     * via Storage::disk('local')->put() dans PaiementService. On doit lire
+     * depuis le même disk, sinon le fichier est introuvable (HTTP 500).
      */
     public function getReceiptFile($paymentId)
     {
@@ -214,7 +213,8 @@ class ValidationService
             throw new \Exception('Aucune quittance associée à ce paiement.');
         }
 
-        $disk = Storage::disk('public');
+        // Cohérent avec PaiementService qui stocke sur le disk 'local'
+        $disk = Storage::disk('local');
 
         if (!$disk->exists($payment->receipt_path)) {
             throw new \Exception('Quittance non trouvée sur le serveur.');
@@ -224,7 +224,7 @@ class ValidationService
         $cleanReference = str_replace(['/', '\\'], '_', $payment->reference);
 
         return [
-            'path'     => $disk->path($payment->receipt_path),
+            'path'     => storage_path('app/private/' . $payment->receipt_path),
             'filename' => 'quittance_' . $cleanReference . '.' . pathinfo($payment->receipt_path, PATHINFO_EXTENSION),
         ];
     }

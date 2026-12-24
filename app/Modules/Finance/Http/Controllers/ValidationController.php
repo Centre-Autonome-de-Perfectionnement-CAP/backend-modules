@@ -86,13 +86,29 @@ class ValidationController extends Controller
     }
 
     /**
-     * Télécharge une quittance
+     * Télécharge ou affiche une quittance (inline pour PDF/image, download sinon)
      */
     public function downloadReceipt($paymentId)
     {
         try {
             $receipt = $this->validationService->getReceiptFile($paymentId);
-            
+
+            $ext  = strtolower(pathinfo($receipt['path'], PATHINFO_EXTENSION));
+            $mime = match ($ext) {
+                'pdf'  => 'application/pdf',
+                'jpg', 'jpeg' => 'image/jpeg',
+                'png'  => 'image/png',
+                default => 'application/octet-stream',
+            };
+
+            // PDF et images : affichage inline dans le navigateur / iframe
+            if (in_array($mime, ['application/pdf', 'image/jpeg', 'image/png'], true)) {
+                return response()->file($receipt['path'], [
+                    'Content-Type'        => $mime,
+                    'Content-Disposition' => 'inline; filename="' . $receipt['filename'] . '"',
+                ]);
+            }
+
             return response()->download($receipt['path'], $receipt['filename']);
         } catch (\Exception $e) {
             return response()->json([
