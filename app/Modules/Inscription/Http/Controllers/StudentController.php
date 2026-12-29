@@ -71,6 +71,18 @@ class StudentController extends Controller{
         return $this->studentService->exportFichePresence($filters);
     }
 
+    public function exportListePdf(Request $request)
+    {
+        $filters = $this->presenceExportFilters($request);
+        return $this->studentService->exportListePdf($filters);
+    }
+
+    public function exportListeExcel(Request $request)
+    {
+        $filters = $this->presenceExportFilters($request);
+        return $this->studentService->exportListeExcel($filters);
+    }
+
     public function exportFichePresenceExcel(Request $request)
     {
         $filters = $this->presenceExportFilters($request);

@@ -100,6 +100,8 @@ Route::prefix('inscription')->group(function () {
             Route::get('/export/fiche-presence', [StudentController::class, 'exportFichePresence']);
             Route::get('/export/fiche-presence/excel', [StudentController::class, 'exportFichePresenceExcel']);
             Route::get('/export/fiche-emargement', [StudentController::class, 'exportFicheEmargement']);
+            Route::get('/export/liste-pdf', [StudentController::class, 'exportListePdf']);
+            Route::get('/export/liste-excel', [StudentController::class, 'exportListeExcel']);
             Route::get('/{id}', [StudentController::class, 'show']);
         });
         Route::post('/lookup-id', [StudentIdController::class, 'lookup']);

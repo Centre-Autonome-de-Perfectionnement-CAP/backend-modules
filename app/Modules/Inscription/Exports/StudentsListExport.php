@@ -1,0 +1,126 @@
+<?php
+
+namespace App\Modules\Inscription\Exports;
+
+use Maatwebsite\Excel\Concerns\FromArray;
+use Maatwebsite\Excel\Concerns\WithColumnWidths;
+use Maatwebsite\Excel\Concerns\WithStyles;
+use Maatwebsite\Excel\Concerns\WithTitle;
+use PhpOffice\PhpSpreadsheet\Style\Alignment;
+use PhpOffice\PhpSpreadsheet\Style\Border;
+use PhpOffice\PhpSpreadsheet\Style\Fill;
+use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
+
+/**
+ * Export Excel de la liste des étudiants inscrits avec filtres.
+ */
+class StudentsListExport implements FromArray, WithColumnWidths, WithStyles, WithTitle
+{
+    private int $headerRow;
+    private int $lastRow;
+
+    public function __construct(
+        private array $students,
+        private array $meta // annee, filiere, classe
+    ) {}
+
+    public function title(): string
+    {
+        return 'Liste des étudiants';
+    }
+
+    public function array(): array
+    {
+        $rows = [
+            ["EPAC - ECOLE POLYTECHNIQUE D'ABOMEY-CALAVI - CENTRE AUTONOME DE PERFECTIONNEMENT"],
+            ["Universite d'Abomey-Calavi - 01 BP 2009 COTONOU"],
+            [''],
+            ['Annee academique : ' . ($this->meta['annee'] ?? 'N/A')],
+            ['LISTE DES ETUDIANTS'],
+            [''],
+            ['Filiere : ' . ($this->meta['filiere'] ?? 'N/A'), '', '', '', '', 'Niveau : ' . ($this->meta['classe'] ?? 'N/A')],
+            [''],
+        ];
+
+        $this->headerRow = count($rows) + 1;
+        $rows[] = ['N°', 'Matricule', 'Noms et Prenoms', 'Sexe', 'Email', 'Telephone', 'Groupe', 'Statut'];
+
+        foreach ($this->students as $index => $student) {
+            $rows[] = [
+                $index + 1,
+                $student->matricule ?? 'N/A',
+                $student->nomPrenoms ?? '',
+                $student->sexe ?? '',
+                $student->email ?? '',
+                $student->telephone ?? '',
+                $student->groupe ?? '',
+                $student->redoublant === 'Oui' ? 'Redoublant' : 'Nouveau',
+            ];
+        }
+
+        $this->lastRow = count($rows);
+        $rows[] = [''];
+        $rows[] = ['Total : ' . count($this->students) . ' etudiant(s)', '', '', '', '', '', '', 'Imprime le ' . now()->format('d/m/Y a H:i')];
+
+        return $rows;
+    }
+
+    public function columnWidths(): array
+    {
+        return [
+            'A' => 6,
+            'B' => 16,
+            'C' => 36,
+            'D' => 10,
+            'E' => 30,
+            'F' => 16,
+            'G' => 10,
+            'H' => 14,
+        ];
+    }
+
+    public function styles(Worksheet $sheet): array
+    {
+        $sheet->mergeCells('A1:H1');
+        $sheet->mergeCells('A2:H2');
+        $sheet->mergeCells('A4:H4');
+        $sheet->mergeCells('A5:H5');
+        $sheet->freezePane('A' . ($this->headerRow + 1));
+
+        $sheet->getStyle('A1:H1')->applyFromArray([
+            'font' => ['bold' => true, 'size' => 12, 'color' => ['rgb' => '1a3c5e']],
+            'alignment' => ['horizontal' => Alignment::HORIZONTAL_CENTER],
+        ]);
+        $sheet->getStyle('A5:H5')->applyFromArray([
+            'font' => ['bold' => true, 'size' => 14],
+            'alignment' => ['horizontal' => Alignment::HORIZONTAL_CENTER],
+        ]);
+        $sheet->getStyle("A{$this->headerRow}:H{$this->headerRow}")->applyFromArray([
+            'font' => ['bold' => true, 'color' => ['rgb' => 'FFFFFF']],
+            'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => '1a3c5e']],
+            'alignment' => ['horizontal' => Alignment::HORIZONTAL_CENTER],
+            'borders' => ['allBorders' => ['borderStyle' => Border::BORDER_THIN]],
+        ]);
+
+        if ($this->lastRow > $this->headerRow) {
+            $dataRange = 'A' . ($this->headerRow + 1) . ':H' . $this->lastRow;
+            $sheet->getStyle($dataRange)->applyFromArray([
+                'borders' => ['allBorders' => ['borderStyle' => Border::BORDER_THIN, 'color' => ['rgb' => 'CCCCCC']]],
+            ]);
+            // Lignes alternées
+            for ($r = $this->headerRow + 1; $r <= $this->lastRow; $r++) {
+                if ($r % 2 === 0) {
+                    $sheet->getStyle("A{$r}:H{$r}")->applyFromArray([
+                        'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => 'f0f4ff']],
+                    ]);
+                }
+            }
+        }
+
+        $sheet->getPageSetup()->setOrientation('landscape');
+        $sheet->getPageSetup()->setFitToWidth(1);
+        $sheet->getPageSetup()->setFitToPage(true);
+
+        return [];
+    }
+}

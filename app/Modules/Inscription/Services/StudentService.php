@@ -266,6 +266,87 @@ class StudentService
     }
 
     /**
+     * Exporter la liste des étudiants en PDF
+     */
+    public function exportListePdf(array $filters = [])
+    {
+        $pdfService = app(PdfService::class);
+        $students   = $this->getAllForExport($filters);
+
+        $academicYear = null;
+        $department   = null;
+
+        if (!empty($filters['year']) && is_numeric($filters['year'])) {
+            $academicYear = DB::table('academic_years')->where('id', $filters['year'])->first();
+        }
+        if (!empty($filters['filiere']) && is_numeric($filters['filiere'])) {
+            $department = DB::table('departments')->where('id', $filters['filiere'])->first();
+        }
+
+        $classeLabel = ($department && $department->abbreviation
+            ? $department->abbreviation
+            : ($filters['filiere'] ?? 'N/A')) . '-' . ($filters['niveau'] ?? 'N/A');
+
+        $data = [
+            'annee'    => $academicYear ? $academicYear->academic_year : ($filters['year'] ?? 'N/A'),
+            'filiere'  => $department ? $department->name : ($filters['filiere'] ?? 'N/A'),
+            'classe'   => $classeLabel,
+            'cohort'   => $filters['cohort'] ?? 'all',
+            'etudiants' => $students,
+        ];
+
+        $dateTime = now()->format('Ymd_His');
+        $filename = 'LISTE_ETUDIANTS_'
+            . ($academicYear ? str_replace(['/', '-'], '_', $academicYear->academic_year) : 'N_A')
+            . '_' . ($department && $department->abbreviation ? $department->abbreviation : 'N_A')
+            . '_' . ($filters['niveau'] ?? 'N_A')
+            . '_' . $dateTime . '.pdf';
+
+        return $pdfService->downloadWithTemplate(
+            'liste-etudiants',
+            $data,
+            $filename,
+            ['orientation' => 'portrait']
+        );
+    }
+
+    /**
+     * Exporter la liste des étudiants en Excel
+     */
+    public function exportListeExcel(array $filters = [])
+    {
+        $students     = $this->getAllForExport($filters);
+        $academicYear = null;
+        $department   = null;
+
+        if (!empty($filters['year']) && is_numeric($filters['year'])) {
+            $academicYear = DB::table('academic_years')->where('id', $filters['year'])->first();
+        }
+        if (!empty($filters['filiere']) && is_numeric($filters['filiere'])) {
+            $department = DB::table('departments')->where('id', $filters['filiere'])->first();
+        }
+
+        $classeLabel = ($department && $department->abbreviation
+            ? $department->abbreviation
+            : ($filters['filiere'] ?? 'N/A')) . '-' . ($filters['niveau'] ?? 'N/A');
+
+        $filename = 'LISTE_ETUDIANTS_'
+            . ($academicYear ? str_replace(['/', '-'], '_', $academicYear->academic_year) : 'N_A')
+            . '_' . ($department && $department->abbreviation ? $department->abbreviation : 'N_A')
+            . '_' . ($filters['niveau'] ?? 'N_A')
+            . '_' . now()->format('Ymd_His') . '.xlsx';
+
+        return Excel::download(
+            new \App\Modules\Inscription\Exports\StudentsListExport($students->all(), [
+                'annee'   => $academicYear?->academic_year ?? ($filters['year'] ?? 'N/A'),
+                'filiere' => $department?->name ?? ($filters['filiere'] ?? 'N/A'),
+                'classe'  => $classeLabel,
+            ]),
+            $filename
+        );
+    }
+
+    /**
      * Exporter la fiche de présence en PDF
      */
     public function exportFichePresence(array $filters = [])
