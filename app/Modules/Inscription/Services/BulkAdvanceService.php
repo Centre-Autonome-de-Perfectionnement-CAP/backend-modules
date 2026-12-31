@@ -68,18 +68,45 @@ class BulkAdvanceService
                             continue;
                         }
 
-                        // Marquer le parcours courant comme validé (pass)
-                        // On cherche le path le plus récent sans décision pour cet étudiant
+                        // Récupérer l'année académique du dossier source
+                        $sourceAcademicYearId = DB::table('pending_students')
+                            ->where('id', $pendingStudentId)
+                            ->value('academic_year_id');
+
+                        // Chercher le path correspondant à l'année source du dossier
                         $currentPath = AcademicPath::where('student_pending_student_id', $spsId)
+                            ->where('academic_year_id', $sourceAcademicYearId)
                             ->whereNull('year_decision')
-                            ->orderByDesc('academic_year_id')
                             ->first();
 
-                        if ($currentPath) {
-                            $currentPath->year_decision     = 'pass';
-                            $currentPath->deliberation_date = now();
-                            $currentPath->save();
+                        // Fallback : path le plus récent sans décision
+                        if (!$currentPath) {
+                            $currentPath = AcademicPath::where('student_pending_student_id', $spsId)
+                                ->whereNull('year_decision')
+                                ->orderByDesc('academic_year_id')
+                                ->first();
                         }
+
+                        // Si aucun path sans décision, prendre le plus récent tout court
+                        if (!$currentPath) {
+                            $currentPath = AcademicPath::where('student_pending_student_id', $spsId)
+                                ->orderByDesc('academic_year_id')
+                                ->first();
+                        }
+
+                        // Marquer le parcours courant comme validé (pass)
+                        if ($currentPath) {
+                            // Ne pas marquer si c'est déjà dans l'année cible
+                            if ((int)$currentPath->academic_year_id !== (int)$targetAcademicYearId) {
+                                $currentPath->year_decision     = 'pass';
+                                $currentPath->deliberation_date = now();
+                                $currentPath->save();
+                            }
+                        }
+
+                        // Déterminer le niveau source pour incrémenter
+                        $sourceLevel = $currentPath?->study_level
+                            ?? DB::table('pending_students')->where('id', $pendingStudentId)->value('level');
 
                         // Créer le nouveau parcours pour l'année/niveau cibles
                         $newCohort = $currentPath?->cohort ?? null;
