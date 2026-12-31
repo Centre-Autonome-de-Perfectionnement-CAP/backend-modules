@@ -518,6 +518,9 @@ class StudentService
                 'students.student_id_number as matricule',
                 DB::raw("CONCAT(personal_information.last_name, ' ', personal_information.first_names) as nomPrenoms"),
                 'pending_students.level as niveau',
+                'personal_information.gender as sexe',
+                'personal_information.email',
+                DB::raw(DatabaseAdapter::jsonExtract('personal_information.contacts', '$.phone') . ' as telephone'),
                 DB::raw('(' . self::groupNameSql() . ') as groupe'),
                 'personal_information.nationality'
             );

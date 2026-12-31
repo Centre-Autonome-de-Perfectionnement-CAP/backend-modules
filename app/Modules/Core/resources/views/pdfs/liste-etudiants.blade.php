@@ -2,7 +2,7 @@
 
 @section('title', 'Liste des Étudiants')
 
-@section('body-font-size', '11px')
+@section('body-font-size', '9px')
 
 @section('document-title')
     LISTE DES ÉTUDIANTS
@@ -16,7 +16,7 @@
     </tr>
     <tr>
         <td><strong>Classe :</strong> {{ $classe }}</td>
-        <td><strong>Cohorte :</strong> {{ $cohort === 'all' ? 'Toutes' : $cohort }}</td>
+        <td><strong>Cohorte :</strong> {{ ($cohort ?? 'all') === 'all' ? 'Toutes' : $cohort }}</td>
     </tr>
 </table>
 @endsection
@@ -25,14 +25,14 @@
 <table>
     <thead>
         <tr>
-            <th style="text-align:center;width:30px">N°</th>
-            <th style="text-align:center;width:70px">Matricule</th>
-            <th style="text-align:left;width:200px">Noms et Prénoms</th>
-            <th style="text-align:center;width:40px">Sexe</th>
-            <th style="text-align:center;width:40px">Red.</th>
-            <th style="text-align:left;width:150px">Email</th>
+            <th style="text-align:center;width:25px">N°</th>
+            <th style="text-align:center;width:65px">Matricule</th>
+            <th style="text-align:left;width:170px">Noms et Prénoms</th>
+            <th style="text-align:center;width:30px">Sexe</th>
+            <th style="text-align:center;width:25px">Red.</th>
+            <th style="text-align:left;width:130px">Email</th>
             <th style="text-align:center;width:70px">Téléphone</th>
-            <th style="text-align:center;width:40px">Groupe</th>
+            <th style="text-align:center;width:35px">Groupe</th>
         </tr>
     </thead>
     <tbody>
@@ -43,8 +43,8 @@
                 <td>{{ $etudiant->nomPrenoms ?? '' }}</td>
                 <td style="text-align:center">{{ $etudiant->sexe ?? '' }}</td>
                 <td style="text-align:center">{{ ($etudiant->redoublant ?? 'Non') === 'Oui' ? 'R' : '' }}</td>
-                <td style="font-size:9px">{{ $etudiant->email ?? '' }}</td>
-                <td style="text-align:center;font-size:9px">{{ $etudiant->telephone ?? '' }}</td>
+                <td style="font-size:8px;word-break:break-all">{{ $etudiant->email ?? '' }}</td>
+                <td style="text-align:center;font-size:8px">{{ $etudiant->telephone ?? '' }}</td>
                 <td style="text-align:center">{{ $etudiant->groupe ?? '' }}</td>
             </tr>
         @empty
@@ -60,7 +60,7 @@
 <table class="no-border">
     <tr>
         <td><strong>Effectif total : {{ count($etudiants) }} étudiant(s)</strong></td>
-        <td style="text-align:right;font-size:9px">Imprimé le {{ now()->format('d/m/Y à H:i') }}</td>
+        <td style="text-align:right;font-size:8px">Imprimé le {{ now()->format('d/m/Y à H:i') }}</td>
     </tr>
 </table>
 @endsection
