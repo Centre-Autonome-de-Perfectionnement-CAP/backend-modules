@@ -89,11 +89,14 @@ class StudentService
                     $q->where('academic_years.academic_year', $filters['year']);
                 }
 
+                // N'inclure via academic_paths que les parcours ACTIFS (sans décision finale)
+                // pour éviter qu'un étudiant transféré ou passé apparaisse encore dans l'ancienne année
                 $q->orWhereExists(function ($sub) use ($filters) {
                     $sub->select(DB::raw(1))
                         ->from('academic_paths')
                         ->join('academic_years as path_year', 'path_year.id', '=', 'academic_paths.academic_year_id')
-                        ->whereColumn('academic_paths.student_pending_student_id', 'student_pending_student.id');
+                        ->whereColumn('academic_paths.student_pending_student_id', 'student_pending_student.id')
+                        ->whereNull('academic_paths.year_decision'); // parcours actif uniquement
 
                     if (is_numeric($filters['year'])) {
                         $sub->where('path_year.id', $filters['year']);
