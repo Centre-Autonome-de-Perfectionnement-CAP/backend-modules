@@ -44,7 +44,7 @@ class StudentsListExport implements FromArray, WithColumnWidths, WithStyles, Wit
         ];
 
         $this->headerRow = count($rows) + 1;
-        $rows[] = ['N°', 'Matricule', 'Noms et Prenoms', 'Sexe', 'Date naiss.', 'Lieu naiss.', 'Email', 'Telephone', 'Statut'];
+        $rows[] = ['N°', 'Matricule', 'Noms et Prenoms', 'Sexe', 'Date naiss.', 'Lieu naiss.', 'Telephone', 'Statut'];
 
         foreach ($this->students as $index => $student) {
             $rows[] = [
@@ -54,7 +54,6 @@ class StudentsListExport implements FromArray, WithColumnWidths, WithStyles, Wit
                 $student->sexe ?? '',
                 $student->dateNaissance ? Carbon::parse($student->dateNaissance)->format('d/m/Y') : '',
                 $student->lieuNaissance ?? '',
-                $student->email ?? '',
                 $student->telephone ?? '',
                 $student->redoublant === 'Oui' ? 'Redoublant' : 'Nouveau',
             ];
@@ -62,7 +61,7 @@ class StudentsListExport implements FromArray, WithColumnWidths, WithStyles, Wit
 
         $this->lastRow = count($rows);
         $rows[] = [''];
-        $rows[] = ['Total : ' . count($this->students) . ' etudiant(s)', '', '', '', '', '', '', '', 'Imprime le ' . now()->format('d/m/Y a H:i')];
+        $rows[] = ['Total : ' . count($this->students) . ' etudiant(s)', '', '', '', '', '', '', 'Imprime le ' . now()->format('d/m/Y a H:i')];
 
         return $rows;
     }
@@ -76,29 +75,28 @@ class StudentsListExport implements FromArray, WithColumnWidths, WithStyles, Wit
             'D' => 10,
             'E' => 14,
             'F' => 24,
-            'G' => 30,
-            'H' => 16,
-            'I' => 14,
+            'G' => 16,
+            'H' => 14,
         ];
     }
 
     public function styles(Worksheet $sheet): array
     {
-        $sheet->mergeCells('A1:I1');
-        $sheet->mergeCells('A2:I2');
-        $sheet->mergeCells('A4:I4');
-        $sheet->mergeCells('A5:I5');
+        $sheet->mergeCells('A1:H1');
+        $sheet->mergeCells('A2:H2');
+        $sheet->mergeCells('A4:H4');
+        $sheet->mergeCells('A5:H5');
         $sheet->freezePane('A' . ($this->headerRow + 1));
 
-        $sheet->getStyle('A1:I1')->applyFromArray([
+        $sheet->getStyle('A1:H1')->applyFromArray([
             'font' => ['bold' => true, 'size' => 12, 'color' => ['rgb' => '1a3c5e']],
             'alignment' => ['horizontal' => Alignment::HORIZONTAL_CENTER],
         ]);
-        $sheet->getStyle('A5:I5')->applyFromArray([
+        $sheet->getStyle('A5:H5')->applyFromArray([
             'font' => ['bold' => true, 'size' => 14],
             'alignment' => ['horizontal' => Alignment::HORIZONTAL_CENTER],
         ]);
-        $sheet->getStyle("A{$this->headerRow}:I{$this->headerRow}")->applyFromArray([
+        $sheet->getStyle("A{$this->headerRow}:H{$this->headerRow}")->applyFromArray([
             'font' => ['bold' => true, 'color' => ['rgb' => 'FFFFFF']],
             'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => '1a3c5e']],
             'alignment' => ['horizontal' => Alignment::HORIZONTAL_CENTER],
@@ -106,14 +104,14 @@ class StudentsListExport implements FromArray, WithColumnWidths, WithStyles, Wit
         ]);
 
         if ($this->lastRow > $this->headerRow) {
-            $dataRange = 'A' . ($this->headerRow + 1) . ':I' . $this->lastRow;
+            $dataRange = 'A' . ($this->headerRow + 1) . ':H' . $this->lastRow;
             $sheet->getStyle($dataRange)->applyFromArray([
                 'borders' => ['allBorders' => ['borderStyle' => Border::BORDER_THIN, 'color' => ['rgb' => 'CCCCCC']]],
             ]);
             // Lignes alternées
             for ($r = $this->headerRow + 1; $r <= $this->lastRow; $r++) {
                 if ($r % 2 === 0) {
-                    $sheet->getStyle("A{$r}:I{$r}")->applyFromArray([
+                    $sheet->getStyle("A{$r}:H{$r}")->applyFromArray([
                         'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => 'f0f4ff']],
                     ]);
                 }
