@@ -103,6 +103,7 @@ Route::prefix('inscription')->group(function () {
             Route::get('/export/liste-pdf', [StudentController::class, 'exportListePdf']);
             Route::get('/export/liste-excel', [StudentController::class, 'exportListeExcel']);
             Route::post('/bulk-advance', [\App\Modules\Inscription\Http\Controllers\BulkAdvanceController::class, 'advance']);
+            Route::post('/bulk-transfer-year', [\App\Modules\Inscription\Http\Controllers\BulkTransferYearController::class, 'transfer']);
             Route::get('/{id}', [StudentController::class, 'show']);
         });
         Route::post('/lookup-id', [StudentIdController::class, 'lookup']);
