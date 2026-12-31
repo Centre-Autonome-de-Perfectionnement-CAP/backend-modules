@@ -25,14 +25,15 @@
 <table>
     <thead>
         <tr>
-            <th style="text-align:center;width:25px">N°</th>
-            <th style="text-align:center;width:65px">Matricule</th>
-            <th style="text-align:left;width:170px">Noms et Prénoms</th>
-            <th style="text-align:center;width:30px">Sexe</th>
-            <th style="text-align:center;width:25px">Red.</th>
-            <th style="text-align:left;width:130px">Email</th>
-            <th style="text-align:center;width:70px">Téléphone</th>
-            <th style="text-align:center;width:35px">Groupe</th>
+            <th style="text-align:center;width:20px">N°</th>
+            <th style="text-align:center;width:60px">Matricule</th>
+            <th style="text-align:left;width:150px">Noms et Prénoms</th>
+            <th style="text-align:center;width:25px">Sexe</th>
+            <th style="text-align:center;width:20px">Red.</th>
+            <th style="text-align:center;width:70px">Date naiss.</th>
+            <th style="text-align:left;width:90px">Lieu naiss.</th>
+            <th style="text-align:left;width:110px">Email</th>
+            <th style="text-align:center;width:65px">Téléphone</th>
         </tr>
     </thead>
     <tbody>
@@ -43,13 +44,14 @@
                 <td>{{ $etudiant->nomPrenoms ?? '' }}</td>
                 <td style="text-align:center">{{ $etudiant->sexe ?? '' }}</td>
                 <td style="text-align:center">{{ ($etudiant->redoublant ?? 'Non') === 'Oui' ? 'R' : '' }}</td>
+                <td style="text-align:center;font-size:8px">{{ $etudiant->dateNaissance ? \Carbon\Carbon::parse($etudiant->dateNaissance)->format('d/m/Y') : '' }}</td>
+                <td style="font-size:8px">{{ $etudiant->lieuNaissance ?? '' }}</td>
                 <td style="font-size:8px;word-break:break-all">{{ $etudiant->email ?? '' }}</td>
                 <td style="text-align:center;font-size:8px">{{ $etudiant->telephone ?? '' }}</td>
-                <td style="text-align:center">{{ $etudiant->groupe ?? '' }}</td>
             </tr>
         @empty
             <tr>
-                <td colspan="8" style="text-align:center">Aucun étudiant trouvé</td>
+                <td colspan="9" style="text-align:center">Aucun étudiant trouvé</td>
             </tr>
         @endforelse
     </tbody>

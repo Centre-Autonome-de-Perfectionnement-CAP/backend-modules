@@ -522,9 +522,10 @@ class StudentService
                 DB::raw("CONCAT(personal_information.last_name, ' ', personal_information.first_names) as nomPrenoms"),
                 'pending_students.level as niveau',
                 'personal_information.gender as sexe',
+                'personal_information.birth_date as dateNaissance',
+                'personal_information.birth_place as lieuNaissance',
                 'personal_information.email',
                 DB::raw(DatabaseAdapter::jsonExtract('personal_information.contacts', '$.phone') . ' as telephone'),
-                DB::raw('(' . self::groupNameSql() . ') as groupe'),
                 'personal_information.nationality'
             );
 
