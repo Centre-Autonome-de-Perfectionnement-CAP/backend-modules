@@ -65,15 +65,36 @@ class BulkAdvanceUndoController extends Controller
 
                         if (!$deleted) { $skipped++; continue; }
 
-                        // Remettre year_decision = null sur le path précédent
-                        AcademicPath::where('student_pending_student_id', $spsId)
+                        // Remettre year_decision = null sur le path précédent (le plus récent avant l'année cible)
+                        $previousPath = AcademicPath::where('student_pending_student_id', $spsId)
+                            ->where('academic_year_id', '<', $validated['target_academic_year_id'])
                             ->where('year_decision', 'pass')
                             ->orderByDesc('academic_year_id')
-                            ->take(1)
-                            ->update([
-                                'year_decision'    => null,
-                                'deliberation_date' => null,
-                            ]);
+                            ->first();
+
+                        if ($previousPath) {
+                            $previousPath->year_decision    = null;
+                            $previousPath->deliberation_date = null;
+                            $previousPath->save();
+
+                            // Restaurer pending_students vers l'année précédente
+                            DB::table('pending_students')
+                                ->where('id', $pendingStudentId)
+                                ->update([
+                                    'academic_year_id' => $previousPath->academic_year_id,
+                                    'level'            => $previousPath->study_level,
+                                ]);
+                        } else {
+                            // Fallback : remettre le path le plus récent marqué 'pass'
+                            AcademicPath::where('student_pending_student_id', $spsId)
+                                ->where('year_decision', 'pass')
+                                ->orderByDesc('academic_year_id')
+                                ->take(1)
+                                ->update([
+                                    'year_decision'    => null,
+                                    'deliberation_date' => null,
+                                ]);
+                        }
 
                         $undone++;
                     }

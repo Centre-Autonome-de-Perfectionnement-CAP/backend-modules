@@ -125,6 +125,16 @@ class BulkAdvanceService
                             'deliberation_date'          => null,
                         ]);
 
+                        // Mettre à jour le dossier source (pending_students)
+                        // pour que l'étudiant apparaisse dans la nouvelle année
+                        DB::table('pending_students')
+                            ->where('id', $pendingStudentId)
+                            ->update([
+                                'academic_year_id' => $targetAcademicYearId,
+                                'level'            => $targetLevel,
+                                'department_id'    => $targetDepartmentId,
+                            ]);
+
                         $advanced++;
 
                         Log::info('BulkAdvance: étudiant passé', [
